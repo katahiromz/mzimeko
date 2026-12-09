@@ -1,4 +1,4 @@
-add_library(hangul_composer STATIC hangul.cpp)
+add_library(hangul_composer STATIC hangul.cpp hanja.cpp)
 target_include_directories(hangul_composer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 if(WIN32)

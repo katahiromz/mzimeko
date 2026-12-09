@@ -7,6 +7,13 @@ and escape while composing, and commits the composition with Space or Enter.
 The `VK_HANGUL` key toggles Korean input; closing the IME leaves normal keyboard
 input to the application.
 
+While a supported Hangul word is being composed, press `VK_HANJA` to open its
+Hanja candidates. Use Up/Down or the displayed number keys to choose a
+candidate, then press Enter or Space to commit it; Escape closes the list and
+keeps the Hangul composition. The built-in dictionary currently contains a
+small set of common words, including 한국 (韓國), 학교 (學校), and 대한민국
+(大韓民國); unmatched words remain available as Hangul without conversion.
+
 The project requires a C++03-compatible compiler. The Hangul composer is
 independent of Windows and can be tested on any platform:
 

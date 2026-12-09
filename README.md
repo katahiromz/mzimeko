@@ -16,5 +16,9 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-On Windows, the same CMake project also builds `mzimeko.ime`. Hanja conversion,
-candidate lists, and an installer are not implemented yet.
+On Windows, the same CMake project builds `mzimeko.ime` and `ime_setup.exe`.
+Run `ime_setup.exe` to install the IME; it requests administrator permission,
+copies the IME to the Windows system directory, and registers it with Windows
+for Korean.
+After installation, add MZ-IMEKO from Korean keyboard options in Windows
+language settings.

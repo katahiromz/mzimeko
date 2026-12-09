@@ -18,6 +18,9 @@
 #ifndef IMC_SETOPENSTATUS
 #define IMC_SETOPENSTATUS 0x0006
 #endif
+#ifndef NI_CONTEXTUPDATED
+#define NI_CONTEXTUPDATED 0x0003
+#endif
 
 struct MzCompositionString {
     DWORD dwSize;

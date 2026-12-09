@@ -9,9 +9,9 @@
 #endif
 
 namespace {
-constexpr DWORD kPrivateSignature = 0x4F4B5A4D; // "MZKO"
-constexpr size_t kMaxKeys = 256;
-constexpr DWORD kCompositionFlags =
+const DWORD kPrivateSignature = 0x4F4B5A4D; // "MZKO"
+const size_t kMaxKeys = 256;
+const DWORD kCompositionFlags =
     GCS_COMPSTR | GCS_COMPATTR | GCS_COMPCLAUSE | GCS_CURSORPOS;
 
 struct ImePrivate {
@@ -24,12 +24,12 @@ ImePrivate* LockPrivate(HIMC himc)
 {
     MzInputContext* context = ImmLockIMC(himc);
     if (!context)
-        return nullptr;
+        return NULL;
 
     bool valid = true;
     if (!context->hPrivate) {
         context->hPrivate = ImmCreateIMCC(sizeof(ImePrivate));
-        valid = context->hPrivate != nullptr;
+        valid = context->hPrivate != NULL;
     } else if (ImmGetIMCCSize(context->hPrivate) < sizeof(ImePrivate)) {
         HIMCC resized = ImmReSizeIMCC(context->hPrivate, sizeof(ImePrivate));
         if (resized) {
@@ -41,11 +41,11 @@ ImePrivate* LockPrivate(HIMC himc)
     const HIMCC privateHandle = context->hPrivate;
     ImmUnlockIMC(himc);
     if (!valid || !privateHandle)
-        return nullptr;
+        return NULL;
 
-    auto* data = static_cast<ImePrivate*>(ImmLockIMCC(privateHandle));
+    ImePrivate* data = static_cast<ImePrivate*>(ImmLockIMCC(privateHandle));
     if (!data)
-        return nullptr;
+        return NULL;
     if (data->signature != kPrivateSignature) {
         std::memset(data, 0, sizeof(*data));
         data->signature = kPrivateSignature;
@@ -111,7 +111,7 @@ bool StoreComposition(HIMC himc, const std::wstring& text, bool result)
     if (!handle)
         return false;
 
-    auto* comp = static_cast<MzCompositionString*>(ImmLockIMCC(handle));
+    MzCompositionString* comp = static_cast<MzCompositionString*>(ImmLockIMCC(handle));
     if (!comp)
         return false;
     std::memset(comp, 0, totalBytes);
@@ -126,7 +126,7 @@ bool StoreComposition(HIMC himc, const std::wstring& text, bool result)
             offset += textBytes;
             comp->dwResultClauseLen = 2 * sizeof(DWORD);
             comp->dwResultClauseOffset = offset;
-            auto* clauses = reinterpret_cast<DWORD*>(
+            DWORD* clauses = reinterpret_cast<DWORD*>(
                 reinterpret_cast<BYTE*>(comp) + offset);
             clauses[0] = 0;
             clauses[1] = chars;
@@ -143,7 +143,7 @@ bool StoreComposition(HIMC himc, const std::wstring& text, bool result)
         offset += chars;
         comp->dwCompClauseLen = 2 * sizeof(DWORD);
         comp->dwCompClauseOffset = offset;
-        auto* clauses = reinterpret_cast<DWORD*>(
+        DWORD* clauses = reinterpret_cast<DWORD*>(
             reinterpret_cast<BYTE*>(comp) + offset);
         clauses[0] = 0;
         clauses[1] = chars;
@@ -162,7 +162,10 @@ bool AddMessage(MzTransMsgList* list, UINT capacity, UINT& count,
 {
     if (count >= capacity)
         return false;
-    list->TransMsg[count++] = {message, wParam, lParam};
+    MzTransMsg& msg = list->TransMsg[count++];
+    msg.message = message;
+    msg.wParam = wParam;
+    msg.lParam = lParam;
     return true;
 }
 
@@ -182,12 +185,14 @@ bool GenerateMessage(HIMC himc, UINT message, WPARAM wParam = 0,
         return false;
     }
     context->hMsgBuf = handle;
-    auto* messages = static_cast<MzTransMsg*>(ImmLockIMCC(handle));
+    MzTransMsg* messages = static_cast<MzTransMsg*>(ImmLockIMCC(handle));
     if (!messages) {
         ImmUnlockIMC(himc);
         return false;
     }
-    messages[oldCount] = {message, wParam, lParam};
+    messages[oldCount].message = message;
+    messages[oldCount].wParam = wParam;
+    messages[oldCount].lParam = lParam;
     ImmUnlockIMCC(handle);
     context->dwNumMsgBuf = oldCount + 1;
     ImmUnlockIMC(himc);
@@ -378,8 +383,8 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
         FinishComposition(himc, data, list, capacity, count, result);
     } else if (IsPrintableSeparator(key) && data->keyCount) {
         FinishComposition(himc, data, list, capacity, count, composer.Text());
-        WCHAR translated[8] = {};
-        BYTE emptyKeyState[256] = {};
+        WCHAR translated[8] = {0};
+        BYTE emptyKeyState[256] = {0};
         const int translatedCount = ToUnicode(
             key, scanCode, keyState ? keyState : emptyKeyState, translated,
             static_cast<int>(sizeof(translated) / sizeof(translated[0])), 0);

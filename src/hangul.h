@@ -13,9 +13,10 @@ public:
 
 private:
     struct Syllable {
-        int initial = -1;
-        int vowel = -1;
-        int final = 0;
+        Syllable() : initial(-1), vowel(-1), final(0) {}
+        int initial;
+        int vowel;
+        int final;
     };
 
     std::vector<wchar_t> keys_;

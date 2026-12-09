@@ -1,8 +1,8 @@
 #include "hangul.h"
 
 namespace {
-constexpr int kNoInitial = -1;
-constexpr int kNoVowel = -1;
+const int kNoInitial = -1;
+const int kNoVowel = -1;
 }
 
 bool HangulComposer::IsConsonant(wchar_t key)
@@ -154,7 +154,7 @@ wchar_t HangulComposer::Compose(const Syllable& syllable)
 
 wchar_t HangulComposer::CompatibilityConsonant(int initial)
 {
-    static constexpr wchar_t consonants[] = {
+    static const wchar_t consonants[] = {
         0x3131, 0x3132, 0x3134, 0x3137, 0x3138, 0x3139, 0x3141,
         0x3142, 0x3143, 0x3145, 0x3146, 0x3147, 0x3148, 0x3149,
         0x314A, 0x314B, 0x314C, 0x314D, 0x314E
@@ -166,7 +166,7 @@ void HangulComposer::FinishCurrent()
 {
     if (current_.initial >= 0)
         completed_.push_back(Compose(current_));
-    current_ = {};
+    current_ = Syllable();
 }
 
 void HangulComposer::Apply(wchar_t key)
@@ -229,7 +229,7 @@ void HangulComposer::Apply(wchar_t key)
     SplitFinal(current_.final, remainingFinal, movedInitial);
     current_.final = remainingFinal;
     FinishCurrent();
-    static constexpr int finalToInitial[] = {
+    static const int finalToInitial[] = {
         -1, 0, 1, -1, 2, -1, -1, 3, 5, -1, -1, -1, -1, -1,
         -1, -1, 6, 7, -1, 9, 10, 11, 12, 14, 15, 16, 17, 18
     };
@@ -242,9 +242,9 @@ void HangulComposer::Apply(wchar_t key)
 void HangulComposer::Rebuild()
 {
     completed_.clear();
-    current_ = {};
-    for (wchar_t key : keys_)
-        Apply(key);
+    current_ = Syllable();
+    for (std::vector<wchar_t>::const_iterator it = keys_.begin(); it != keys_.end(); ++it)
+        Apply(*it);
 }
 
 bool HangulComposer::Feed(wchar_t key)

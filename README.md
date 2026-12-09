@@ -7,7 +7,8 @@ and escape while composing, and commits the composition with Space or Enter.
 The `VK_HANGUL` key toggles Korean input; closing the IME leaves normal keyboard
 input to the application.
 
-The Hangul composer is independent of Windows and can be tested on any platform:
+The project requires a C++03-compatible compiler. The Hangul composer is
+independent of Windows and can be tested on any platform:
 
 ```sh
 cmake -S . -B build

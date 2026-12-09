@@ -69,5 +69,6 @@ the 64-bit `mzimeko.ime` in `x64`, and `ime_setup32.exe` plus
 64-bit Windows. It installs the native 64-bit IME in System32 and the 32-bit
 IME in SysWOW64, then registers each with the matching Windows architecture.
 On 32-bit Windows, run `ime_setup32.exe` with the 32-bit IME in `x86`.
+Setup requires administrator privileges and requests elevation when needed.
 After installation, add MZ-IMEKO from Korean keyboard options in Windows
 language settings.

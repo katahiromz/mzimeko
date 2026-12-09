@@ -31,11 +31,13 @@ surrounding Hangul preserved in the candidate.
 | Hangul/Latin mode toggle (`VK_HANGUL`, Right Alt) | Implemented |
 | Hanja candidate list, arrow/page navigation, number selection, and built-in dictionary | Implemented; dictionary is limited |
 | Full-width alphanumeric input | Not implemented |
-| User dictionary registration, removal, enumeration, and Hanja conversion via IMM32 | Implemented; dictionary editor and settings UI are not implemented |
+| User dictionary registration, removal, enumeration, and Hanja conversion via IMM32 | Implemented |
+| User dictionary editor | Implemented through the IME configuration dialog |
 | Alternative Korean keyboard layouts (including 3-beolsik) | Not implemented |
 | Hanja conversion beyond built-in dictionary entries | Not implemented |
 
-User dictionary entries are stored per Windows user under
+Open the MZ-IMEKO configuration dialog from Windows' Korean keyboard options to
+add, update, or remove user dictionary entries. User dictionary entries are stored per Windows user under
 `HKCU\Software\Katayama Hirofumi MZ\mzimeko\Dictionary`. Applications can
 manage them through the standard IMM32 `ImeRegisterWord`, `ImeUnregisterWord`, and
 `ImeEnumRegisterWord` APIs (style `0`).

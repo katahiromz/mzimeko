@@ -1,4 +1,5 @@
 #include "ime_internal.h"
+#include "ime_resource.h"
 #include "hangul.h"
 #include "hanja.h"
 
@@ -7,6 +8,9 @@
 #include <strsafe.h>
 #include <utility>
 #include <vector>
+
+extern "C" BOOL WINAPI ImeRegisterWord(HKL, LPCWSTR, DWORD, LPCWSTR);
+extern "C" BOOL WINAPI ImeUnregisterWord(HKL, LPCWSTR, DWORD, LPCWSTR);
 
 #ifndef VK_HANGUL
 #define VK_HANGUL 0x15
@@ -25,6 +29,7 @@ const size_t kMaxUserWordLength = 64;
 const DWORD kMaxUserDictionaryEntries = 4096;
 const DWORD kCompositionFlags =
     GCS_COMPSTR | GCS_COMPATTR | GCS_COMPCLAUSE | GCS_CURSORPOS;
+HINSTANCE g_hInstance = NULL;
 
 struct ImePrivate {
     DWORD signature;
@@ -282,6 +287,161 @@ bool ReadUserDictionary(
     }
     RegCloseKey(root);
     return true;
+}
+
+void PopulateDictionaryList(HWND dialog,
+    const std::vector<std::pair<std::wstring, std::wstring> >& entries)
+{
+    HWND list = GetDlgItem(dialog, IDC_DICTIONARY_ENTRIES);
+    SendMessageW(list, LB_RESETCONTENT, 0, 0);
+    for (std::vector<std::pair<std::wstring, std::wstring> >::const_iterator it =
+             entries.begin();
+         it != entries.end(); ++it) {
+        std::wstring display = it->first + L"  ->  " + it->second;
+        SendMessageW(list, LB_ADDSTRING, 0,
+                     reinterpret_cast<LPARAM>(display.c_str()));
+    }
+}
+
+void ShowDictionaryError(HWND dialog)
+{
+    MessageBoxW(dialog, L"The dictionary operation failed.",
+                L"MZ-IMEKO Dictionary", MB_OK | MB_ICONERROR);
+}
+
+INT_PTR CALLBACK DictionaryEditorProc(HWND dialog, UINT message,
+                                      WPARAM wParam, LPARAM lParam)
+{
+    std::vector<std::pair<std::wstring, std::wstring> >* entries =
+        reinterpret_cast<std::vector<std::pair<std::wstring, std::wstring> >*>(
+            GetWindowLongPtrW(dialog, DWLP_USER));
+    if (message == WM_INITDIALOG) {
+        entries = reinterpret_cast<
+            std::vector<std::pair<std::wstring, std::wstring> >*>(lParam);
+        SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(entries));
+        if (!ReadUserDictionary(*entries)) {
+            ShowDictionaryError(dialog);
+            EndDialog(dialog, IDCANCEL);
+            return TRUE;
+        }
+        PopulateDictionaryList(dialog, *entries);
+        SendDlgItemMessageW(dialog, IDC_DICTIONARY_READING, EM_LIMITTEXT,
+                            kMaxUserWordLength, 0);
+        SendDlgItemMessageW(dialog, IDC_DICTIONARY_REGISTERED, EM_LIMITTEXT,
+                            kMaxUserWordLength, 0);
+        EnableWindow(GetDlgItem(dialog, IDC_DICTIONARY_DELETE), FALSE);
+        EnableWindow(GetDlgItem(dialog, IDC_DICTIONARY_UPDATE), FALSE);
+        return TRUE;
+    }
+    if (!entries)
+        return FALSE;
+
+    if (message == WM_COMMAND) {
+        const WORD control = LOWORD(wParam);
+        const WORD notification = HIWORD(wParam);
+        if (control == IDC_DICTIONARY_ENTRIES &&
+            notification == LBN_SELCHANGE) {
+            const LRESULT selection = SendDlgItemMessageW(
+                dialog, IDC_DICTIONARY_ENTRIES, LB_GETCURSEL, 0, 0);
+            const bool valid = selection >= 0 &&
+                static_cast<size_t>(selection) < entries->size();
+            EnableWindow(GetDlgItem(dialog, IDC_DICTIONARY_DELETE), valid);
+            EnableWindow(GetDlgItem(dialog, IDC_DICTIONARY_UPDATE), valid);
+            if (valid) {
+                SetDlgItemTextW(dialog, IDC_DICTIONARY_READING,
+                                (*entries)[selection].first.c_str());
+                SetDlgItemTextW(dialog, IDC_DICTIONARY_REGISTERED,
+                                (*entries)[selection].second.c_str());
+            }
+            return TRUE;
+        }
+        if ((control == IDC_DICTIONARY_ADD ||
+             control == IDC_DICTIONARY_UPDATE) &&
+            notification == BN_CLICKED) {
+            WCHAR reading[kMaxUserWordLength + 1] = {0};
+            WCHAR registered[kMaxUserWordLength + 1] = {0};
+            GetDlgItemTextW(dialog, IDC_DICTIONARY_READING, reading,
+                            kMaxUserWordLength + 1);
+            GetDlgItemTextW(dialog, IDC_DICTIONARY_REGISTERED, registered,
+                            kMaxUserWordLength + 1);
+            if (!reading[0] || !registered[0]) {
+                MessageBoxW(dialog, L"Enter both a reading and a registered word.",
+                            L"MZ-IMEKO Dictionary", MB_OK | MB_ICONINFORMATION);
+                return TRUE;
+            }
+
+            const LRESULT selection = SendDlgItemMessageW(
+                dialog, IDC_DICTIONARY_ENTRIES, LB_GETCURSEL, 0, 0);
+            const bool updating = control == IDC_DICTIONARY_UPDATE;
+            if (updating &&
+                (selection < 0 ||
+                 static_cast<size_t>(selection) >= entries->size()))
+                return TRUE;
+            std::wstring oldReading, oldRegistered;
+            if (updating) {
+                oldReading = (*entries)[selection].first;
+                oldRegistered = (*entries)[selection].second;
+            }
+            if (!ImeRegisterWord(NULL, reading, 0, registered)) {
+                ShowDictionaryError(dialog);
+                return TRUE;
+            }
+            if (updating &&
+                (oldReading != reading || oldRegistered != registered) &&
+                !ImeUnregisterWord(NULL, oldReading.c_str(), 0,
+                                   oldRegistered.c_str())) {
+                ShowDictionaryError(dialog);
+                return TRUE;
+            }
+            entries->clear();
+            if (!ReadUserDictionary(*entries)) {
+                ShowDictionaryError(dialog);
+                return TRUE;
+            }
+            PopulateDictionaryList(dialog, *entries);
+            for (size_t i = 0; i < entries->size(); ++i) {
+                if ((*entries)[i].first == reading &&
+                    (*entries)[i].second == registered) {
+                    SendDlgItemMessageW(dialog, IDC_DICTIONARY_ENTRIES,
+                                        LB_SETCURSEL, i, 0);
+                    EnableWindow(GetDlgItem(dialog, IDC_DICTIONARY_DELETE), TRUE);
+                    EnableWindow(GetDlgItem(dialog, IDC_DICTIONARY_UPDATE), TRUE);
+                    break;
+                }
+            }
+            return TRUE;
+        }
+        if (control == IDC_DICTIONARY_DELETE && notification == BN_CLICKED) {
+            const LRESULT selection = SendDlgItemMessageW(
+                dialog, IDC_DICTIONARY_ENTRIES, LB_GETCURSEL, 0, 0);
+            if (selection < 0 ||
+                static_cast<size_t>(selection) >= entries->size())
+                return TRUE;
+            const std::pair<std::wstring, std::wstring> entry =
+                (*entries)[selection];
+            if (!ImeUnregisterWord(NULL, entry.first.c_str(), 0,
+                                   entry.second.c_str())) {
+                ShowDictionaryError(dialog);
+                return TRUE;
+            }
+            entries->clear();
+            if (!ReadUserDictionary(*entries)) {
+                ShowDictionaryError(dialog);
+                return TRUE;
+            }
+            PopulateDictionaryList(dialog, *entries);
+            SetDlgItemTextW(dialog, IDC_DICTIONARY_READING, L"");
+            SetDlgItemTextW(dialog, IDC_DICTIONARY_REGISTERED, L"");
+            EnableWindow(GetDlgItem(dialog, IDC_DICTIONARY_DELETE), FALSE);
+            EnableWindow(GetDlgItem(dialog, IDC_DICTIONARY_UPDATE), FALSE);
+            return TRUE;
+        }
+        if (control == IDOK || control == IDCANCEL) {
+            EndDialog(dialog, control);
+            return TRUE;
+        }
+    }
+    return FALSE;
 }
 
 bool GetHanjaCandidates(const std::wstring& source,
@@ -778,9 +938,14 @@ BOOL WINAPI ImeSetCompositionString(HIMC, DWORD, LPVOID, DWORD, LPVOID, DWORD)
     return FALSE;
 }
 
-BOOL WINAPI ImeConfigure(HKL, HWND, DWORD, LPVOID)
+BOOL WINAPI ImeConfigure(HKL, HWND parent, DWORD mode, LPVOID)
 {
-    return FALSE;
+    if (mode != IME_CONFIG_GENERAL && mode != IME_CONFIG_REGISTERWORD)
+        return FALSE;
+    std::vector<std::pair<std::wstring, std::wstring> > entries;
+    return DialogBoxParamW(g_hInstance, MAKEINTRESOURCEW(IDD_DICTIONARY_EDITOR),
+                           parent, DictionaryEditorProc,
+                           reinterpret_cast<LPARAM>(&entries)) != -1;
 }
 
 BOOL WINAPI ImeRegisterWord(HKL, LPCWSTR reading, DWORD style,
@@ -861,4 +1026,11 @@ UINT WINAPI ImeEnumRegisterWord(HKL, REGISTERWORDENUMPROCW callback,
     return count;
 }
 
+}
+
+extern "C" BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
+{
+    if (reason == DLL_PROCESS_ATTACH)
+        g_hInstance = instance;
+    return TRUE;
 }

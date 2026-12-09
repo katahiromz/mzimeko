@@ -349,7 +349,7 @@ void ShowKeyboardLayoutError()
         return;
     g_keyboardLayoutErrorShown = true;
     MessageBoxW(NULL, L"The keyboard layout setting could not be read.",
-                L"MZ-IMEKO Settings", MB_OK | MB_ICONERROR);
+                L"MZ-IME Korean Settings", MB_OK | MB_ICONERROR);
 }
 
 bool WriteKeyboardLayoutSetting(DWORD layout)
@@ -386,7 +386,7 @@ void PopulateDictionaryList(HWND dialog,
 void ShowDictionaryError(HWND dialog)
 {
     MessageBoxW(dialog, L"The dictionary operation failed.",
-                L"MZ-IMEKO Dictionary", MB_OK | MB_ICONERROR);
+                L"MZ-IME Korean Dictionary", MB_OK | MB_ICONERROR);
 }
 
 INT_PTR CALLBACK DictionaryEditorProc(HWND dialog, UINT message,
@@ -440,7 +440,7 @@ INT_PTR CALLBACK DictionaryEditorProc(HWND dialog, UINT message,
             if (selection < 0 ||
                 !WriteKeyboardLayoutSetting(static_cast<DWORD>(selection))) {
                 MessageBoxW(dialog, L"The keyboard layout could not be saved.",
-                            L"MZ-IMEKO Settings", MB_OK | MB_ICONERROR);
+                            L"MZ-IME Korean Settings", MB_OK | MB_ICONERROR);
             }
             return TRUE;
         }
@@ -471,7 +471,7 @@ INT_PTR CALLBACK DictionaryEditorProc(HWND dialog, UINT message,
                             kMaxUserWordLength + 1);
             if (!reading[0] || !registered[0]) {
                 MessageBoxW(dialog, L"Enter both a reading and a registered word.",
-                            L"MZ-IMEKO Dictionary", MB_OK | MB_ICONINFORMATION);
+                            L"MZ-IME Korean Dictionary", MB_OK | MB_ICONINFORMATION);
                 return TRUE;
             }
 

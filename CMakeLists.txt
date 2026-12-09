@@ -5,6 +5,9 @@ set(CMAKE_CXX_STANDARD 98)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Unicode support
+add_definitions(-DUNICODE -D_UNICODE)
+
 include(CTest)
 add_subdirectory(src)
 

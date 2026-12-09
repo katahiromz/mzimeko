@@ -78,15 +78,3 @@ struct MzImeInfo {
     DWORD fdwSCSCaps;
     DWORD fdwSelectCaps;
 };
-
-extern "C" {
-MzInputContext* WINAPI ImmLockIMC(HIMC);
-BOOL WINAPI ImmUnlockIMC(HIMC);
-HIMCC WINAPI ImmCreateIMCC(DWORD);
-HIMCC WINAPI ImmDestroyIMCC(HIMCC);
-LPVOID WINAPI ImmLockIMCC(HIMCC);
-BOOL WINAPI ImmUnlockIMCC(HIMCC);
-HIMCC WINAPI ImmReSizeIMCC(HIMCC, DWORD);
-DWORD WINAPI ImmGetIMCCSize(HIMCC);
-BOOL WINAPI ImmGenerateMessage(HIMC);
-}

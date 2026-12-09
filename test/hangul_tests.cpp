@@ -1,4 +1,4 @@
-#include "hangul.h"
+﻿#include "hangul.h"
 #include "hanja.h"
 
 #include <cassert>

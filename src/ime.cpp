@@ -2,15 +2,13 @@
 #include "ime_resource.h"
 #include "hangul.h"
 #include "hanja.h"
+#include "immdev.h"
 
 #include <cstring>
 #include <cwchar>
 #include <strsafe.h>
 #include <utility>
 #include <vector>
-
-extern "C" BOOL WINAPI ImeRegisterWord(HKL, LPCWSTR, DWORD, LPCWSTR);
-extern "C" BOOL WINAPI ImeUnregisterWord(HKL, LPCWSTR, DWORD, LPCWSTR);
 
 #ifndef VK_HANGUL
 #define VK_HANGUL 0x15
@@ -45,7 +43,7 @@ struct ImePrivate {
 
 ImePrivate* LockPrivate(HIMC himc)
 {
-    MzInputContext* context = ImmLockIMC(himc);
+    MzInputContext* context = (MzInputContext*)ImmLockIMC(himc);
     if (!context)
         return NULL;
 
@@ -80,7 +78,7 @@ ImePrivate* LockPrivate(HIMC himc)
 
 void UnlockPrivate(HIMC himc)
 {
-    MzInputContext* context = ImmLockIMC(himc);
+    MzInputContext* context = (MzInputContext*)ImmLockIMC(himc);
     if (!context)
         return;
     if (context->hPrivate)
@@ -112,7 +110,7 @@ HangulComposer MakeComposer(const ImePrivate& data)
 
 bool StoreComposition(HIMC himc, const std::wstring& text, bool result)
 {
-    MzInputContext* context = ImmLockIMC(himc);
+    MzInputContext* context = (MzInputContext*)ImmLockIMC(himc);
     if (!context)
         return false;
 
@@ -199,7 +197,7 @@ bool AddMessage(MzTransMsgList* list, UINT capacity, UINT& count,
 bool GenerateMessage(HIMC himc, UINT message, WPARAM wParam = 0,
                      LPARAM lParam = 0)
 {
-    MzInputContext* context = ImmLockIMC(himc);
+    MzInputContext* context = (MzInputContext*)ImmLockIMC(himc);
     if (!context)
         return false;
     const DWORD oldCount = context->dwNumMsgBuf;
@@ -464,14 +462,13 @@ INT_PTR CALLBACK DictionaryEditorProc(HWND dialog, UINT message,
                 oldReading = (*entries)[selection].first;
                 oldRegistered = (*entries)[selection].second;
             }
-            if (!ImeRegisterWord(NULL, reading, 0, registered)) {
+            if (!ImeRegisterWord(reading, 0, registered)) {
                 ShowDictionaryError(dialog);
                 return TRUE;
             }
             if (updating &&
                 (oldReading != reading || oldRegistered != registered) &&
-                !ImeUnregisterWord(NULL, oldReading.c_str(), 0,
-                                   oldRegistered.c_str())) {
+                !ImeUnregisterWord(oldReading.c_str(), 0, oldRegistered.c_str())) {
                 ShowDictionaryError(dialog);
                 return TRUE;
             }
@@ -501,8 +498,7 @@ INT_PTR CALLBACK DictionaryEditorProc(HWND dialog, UINT message,
                 return TRUE;
             const std::pair<std::wstring, std::wstring> entry =
                 (*entries)[selection];
-            if (!ImeUnregisterWord(NULL, entry.first.c_str(), 0,
-                                   entry.second.c_str())) {
+            if (!ImeUnregisterWord(entry.first.c_str(), 0, entry.second.c_str())) {
                 ShowDictionaryError(dialog);
                 return TRUE;
             }
@@ -552,7 +548,7 @@ bool StoreCandidates(HIMC himc, const std::vector<std::wstring>& candidates,
     }
     const DWORD totalSize = sizeof(CANDIDATEINFO) + listSize;
 
-    MzInputContext* context = ImmLockIMC(himc);
+    MzInputContext* context = (MzInputContext*)ImmLockIMC(himc);
     if (!context)
         return false;
     HIMCC handle = context->hCandInfo
@@ -682,7 +678,7 @@ bool CanProcess(HIMC himc, UINT key, const BYTE* state)
     const bool hasKeys = HasKeys(himc);
     bool open = true;
     if (!hasKeys) {
-        MzInputContext* context = ImmLockIMC(himc);
+        MzInputContext* context = (MzInputContext*)ImmLockIMC(himc);
         if (!context)
             return false;
         open = context->fOpen &&
@@ -736,14 +732,8 @@ void CloseCandidates(ImePrivate* data, MzTransMsgList* list, UINT capacity,
 }
 }
 
-extern "C" {
-
-BOOL WINAPI DllMain(HINSTANCE, DWORD, LPVOID)
-{
-    return TRUE;
-}
-
-BOOL WINAPI ImeInquire(MzImeInfo* info, WCHAR* className, DWORD)
+EXTERN_C BOOL WINAPI
+ImeInquire(IN LPIMEINFO info, OUT LPTSTR className, IN DWORD dwSystemInfoFlags)
 {
     if (!info || !className)
         return FALSE;
@@ -757,8 +747,8 @@ BOOL WINAPI ImeInquire(MzImeInfo* info, WCHAR* className, DWORD)
     return SUCCEEDED(StringCchCopyW(className, 64, L"MZIMEKO"));
 }
 
-DWORD WINAPI ImeConversionList(HIMC, LPCWSTR source, LPVOID destination,
-                               DWORD bufferLength, UINT flags)
+EXTERN_C DWORD WINAPI
+ImeConversionList(HIMC, LPCTSTR source, LPCANDIDATELIST destination, DWORD bufferLength, UINT flags)
 {
     if (!source || flags != GCL_CONVERSION)
         return 0;
@@ -776,7 +766,7 @@ DWORD WINAPI ImeConversionList(HIMC, LPCWSTR source, LPVOID destination,
         required += static_cast<DWORD>((it->size() + 1) * sizeof(WCHAR));
 
     if (destination && bufferLength >= required) {
-        BYTE* buffer = static_cast<BYTE*>(destination);
+        BYTE* buffer = reinterpret_cast<BYTE*>(destination);
         std::memset(buffer, 0, required);
         CANDIDATELIST* list = reinterpret_cast<CANDIDATELIST*>(buffer);
         list->dwSize = required;
@@ -798,48 +788,48 @@ DWORD WINAPI ImeConversionList(HIMC, LPCWSTR source, LPVOID destination,
     return required;
 }
 
-BOOL WINAPI ImeDestroy(UINT)
+EXTERN_C BOOL WINAPI ImeDestroy(UINT)
 {
     return TRUE;
 }
 
-LRESULT WINAPI ImeEscape(HIMC, UINT, LPVOID)
+EXTERN_C LRESULT WINAPI ImeEscape(HIMC, UINT, LPVOID)
 {
     return FALSE;
 }
 
-BOOL WINAPI ImeSelect(HIMC, BOOL)
+EXTERN_C BOOL WINAPI ImeSelect(IN HIMC, IN BOOL)
 {
     return TRUE;
 }
 
-BOOL WINAPI ImeSetActiveContext(HIMC, BOOL)
+EXTERN_C BOOL WINAPI ImeSetActiveContext(IN HIMC, IN BOOL)
 {
     return TRUE;
 }
 
-BOOL WINAPI ImeProcessKey(HIMC himc, UINT key, LPARAM keyData,
-                          const BYTE* keyState)
+EXTERN_C BOOL WINAPI ImeProcessKey(IN HIMC himc, IN UINT key, IN LPARAM keyData, IN CONST LPBYTE keyState)
 {
     if (!himc || (keyData & 0x80000000))
         return FALSE;
     return CanProcess(himc, key, keyState) ? TRUE : FALSE;
 }
 
-UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
-                         MzTransMsgList* list, UINT, HIMC himc)
+EXTERN_C UINT WINAPI
+ImeToAsciiEx(UINT key, UINT scanCode, CONST LPBYTE keyState, LPTRANSMSGLIST list, UINT, HIMC himc)
 {
-    if (!list)
+    MzTransMsgList* list2 = (MzTransMsgList*)list;
+    if (!list2)
         return 0;
     if (!himc || (scanCode & 0x8000)) {
-        list->uMsgCount = 0;
+        list2->uMsgCount = 0;
         return 0;
     }
-    const UINT capacity = list->uMsgCount;
+    const UINT capacity = list2->uMsgCount;
     UINT count = 0;
     ImePrivate* data = LockPrivate(himc);
     if (!data) {
-        list->uMsgCount = 0;
+        list2->uMsgCount = 0;
         return 0;
     }
 
@@ -847,11 +837,11 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
         std::vector<std::wstring> candidates;
         if (!GetHanjaCandidates(MakeComposer(*data).Text(), candidates)) {
             UnlockPrivate(himc);
-            list->uMsgCount = 0;
+            list2->uMsgCount = 0;
             return 0;
         }
         if (key == VK_ESCAPE) {
-            CloseCandidates(data, list, capacity, count);
+            CloseCandidates(data, list2, capacity, count);
         } else if (key == VK_UP || key == VK_DOWN ||
                    key == VK_PRIOR || key == VK_NEXT) {
             if (key == VK_UP) {
@@ -871,7 +861,7 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
                     ? next : data->candidateCount - 1;
             }
             if (StoreCandidates(himc, candidates, data->candidateIndex))
-                AddMessage(list, capacity, count, WM_IME_NOTIFY,
+                AddMessage(list2, capacity, count, WM_IME_NOTIFY,
                            IMN_CHANGECANDIDATE, 1);
         } else {
             DWORD selection = data->candidateIndex;
@@ -891,28 +881,28 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
             }
             if (commit && selection < candidates.size()) {
                 const std::wstring result = candidates[selection];
-                if (!FinishComposition(himc, data, list, capacity, count,
+                if (!FinishComposition(himc, data, list2, capacity, count,
                                        result)) {
                     UnlockPrivate(himc);
-                    list->uMsgCount = 0;
+                    list2->uMsgCount = 0;
                     return 0;
                 }
             }
         }
         UnlockPrivate(himc);
-        list->uMsgCount = count;
+        list2->uMsgCount = count;
         return count;
     }
 
     if (IsHangulToggleKey(key)) {
-        CloseCandidates(data, list, capacity, count);
+        CloseCandidates(data, list2, capacity, count);
         if (data->keyCount) {
             HangulComposer pending = MakeComposer(*data);
-            FinishComposition(himc, data, list, capacity, count,
+            FinishComposition(himc, data, list2, capacity, count,
                               pending.Text());
         }
         UnlockPrivate(himc);
-        MzInputContext* context = ImmLockIMC(himc);
+        MzInputContext* context = (MzInputContext*)ImmLockIMC(himc);
         if (context) {
             const BOOL open = context->fOpen;
             DWORD conversion = context->fdwConversion;
@@ -926,7 +916,7 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
             if (!open)
                 ImmSetOpenStatus(himc, TRUE);
         }
-        list->uMsgCount = count;
+        list2->uMsgCount = count;
         return count;
     }
 
@@ -934,7 +924,7 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
         !ReadKeyboardLayoutSetting(data->keyboardLayout)) {
         ShowKeyboardLayoutError();
         UnlockPrivate(himc);
-        list->uMsgCount = 0;
+        list2->uMsgCount = 0;
         return 0;
     }
     HangulComposer composer = MakeComposer(*data);
@@ -942,18 +932,18 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
         std::vector<std::wstring> candidates;
         if (!GetHanjaCandidates(composer.Text(), candidates)) {
             UnlockPrivate(himc);
-            list->uMsgCount = 0;
+            list2->uMsgCount = 0;
             return 0;
         }
         if (candidates.size() > 1 &&
             StoreCandidates(himc, candidates, 0)) {
             data->candidateIndex = 0;
             data->candidateCount = static_cast<DWORD>(candidates.size());
-            AddMessage(list, capacity, count, WM_IME_NOTIFY,
+            AddMessage(list2, capacity, count, WM_IME_NOTIFY,
                        IMN_OPENCANDIDATE, 1);
         }
         UnlockPrivate(himc);
-        list->uMsgCount = count;
+        list2->uMsgCount = count;
         return count;
     }
     wchar_t inputToken = 0;
@@ -961,15 +951,15 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
         composer.Feed(inputToken)) {
         if (data->keyCount == kMaxKeys) {
             UnlockPrivate(himc);
-            list->uMsgCount = 0;
+            list2->uMsgCount = 0;
             return 0;
         }
         if (data->keyCount == 0)
-            AddMessage(list, capacity, count, WM_IME_STARTCOMPOSITION);
+            AddMessage(list2, capacity, count, WM_IME_STARTCOMPOSITION);
         data->keys[data->keyCount++] = inputToken;
         composer = MakeComposer(*data);
         if (StoreComposition(himc, composer.Text(), false))
-            AddMessage(list, capacity, count, WM_IME_COMPOSITION, 0,
+            AddMessage(list2, capacity, count, WM_IME_COMPOSITION, 0,
                        kCompositionFlags);
     } else if (key == VK_BACK && data->keyCount) {
         const HangulKeyboardLayout layout =
@@ -981,49 +971,50 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
         composer = MakeComposer(*data);
         StoreComposition(himc, composer.Text(), false);
         if (data->keyCount) {
-            AddMessage(list, capacity, count, WM_IME_COMPOSITION, 0,
+            AddMessage(list2, capacity, count, WM_IME_COMPOSITION, 0,
                        kCompositionFlags);
         } else {
-            AddMessage(list, capacity, count, WM_IME_COMPOSITION, 0,
+            AddMessage(list2, capacity, count, WM_IME_COMPOSITION, 0,
                        kCompositionFlags);
-            AddMessage(list, capacity, count, WM_IME_ENDCOMPOSITION);
+            AddMessage(list2, capacity, count, WM_IME_ENDCOMPOSITION);
         }
     } else if (key == VK_ESCAPE && data->keyCount) {
         ClearKeys(data);
         StoreComposition(himc, L"", false);
-        AddMessage(list, capacity, count, WM_IME_COMPOSITION, 0,
+        AddMessage(list2, capacity, count, WM_IME_COMPOSITION, 0,
                    kCompositionFlags);
-        AddMessage(list, capacity, count, WM_IME_ENDCOMPOSITION);
+        AddMessage(list2, capacity, count, WM_IME_ENDCOMPOSITION);
     } else if ((key == VK_RETURN || key == VK_SPACE) && data->keyCount) {
         std::wstring result = composer.Text();
         if (key == VK_SPACE)
             result.push_back(L' ');
-        FinishComposition(himc, data, list, capacity, count, result);
+        FinishComposition(himc, data, list2, capacity, count, result);
     } else if (IsPrintableSeparator(key) && data->keyCount) {
-        FinishComposition(himc, data, list, capacity, count, composer.Text());
+        FinishComposition(himc, data, list2, capacity, count, composer.Text());
         WCHAR translated[8] = {0};
         BYTE emptyKeyState[256] = {0};
         const int translatedCount = ToUnicode(
             key, scanCode, keyState ? keyState : emptyKeyState, translated,
             static_cast<int>(sizeof(translated) / sizeof(translated[0])), 0);
         if (translatedCount > 0) {
-            AddMessage(list, capacity, count, WM_IME_CHAR,
+            AddMessage(list2, capacity, count, WM_IME_CHAR,
                        static_cast<WPARAM>(translated[0]), 1);
         }
     }
 
     UnlockPrivate(himc);
-    list->uMsgCount = count;
+    list2->uMsgCount = count;
     return count;
 }
 
-BOOL WINAPI NotifyIME(HIMC himc, DWORD action, DWORD index, DWORD value)
+EXTERN_C BOOL WINAPI
+NotifyIME(HIMC himc, DWORD action, DWORD index, DWORD value)
 {
     if (!himc)
         return FALSE;
 
     if (action == NI_CONTEXTUPDATED && value == IMC_SETOPENSTATUS) {
-        MzInputContext* context = ImmLockIMC(himc);
+        MzInputContext* context = (MzInputContext*)ImmLockIMC(himc);
         if (!context)
             return FALSE;
         const bool open = context->fOpen != FALSE;
@@ -1077,12 +1068,14 @@ BOOL WINAPI NotifyIME(HIMC himc, DWORD action, DWORD index, DWORD value)
     return action == NI_CONTEXTUPDATED;
 }
 
-BOOL WINAPI ImeSetCompositionString(HIMC, DWORD, LPVOID, DWORD, LPVOID, DWORD)
+EXTERN_C BOOL WINAPI
+ImeSetCompositionString(HIMC, DWORD, LPVOID, DWORD, LPVOID, DWORD)
 {
     return FALSE;
 }
 
-BOOL WINAPI ImeConfigure(HKL, HWND parent, DWORD mode, LPVOID)
+EXTERN_C BOOL WINAPI
+ImeConfigure(HKL, HWND parent, DWORD mode, LPVOID)
 {
     if (mode != IME_CONFIG_GENERAL && mode != IME_CONFIG_REGISTERWORD)
         return FALSE;
@@ -1092,8 +1085,8 @@ BOOL WINAPI ImeConfigure(HKL, HWND parent, DWORD mode, LPVOID)
                            reinterpret_cast<LPARAM>(&entries)) != -1;
 }
 
-BOOL WINAPI ImeRegisterWord(HKL, LPCWSTR reading, DWORD style,
-                            LPCWSTR registered)
+EXTERN_C BOOL WINAPI
+ImeRegisterWord(LPCTSTR reading, DWORD style, LPCTSTR registered)
 {
     if (!reading || !registered || style != 0 ||
         !reading[0] || !registered[0] ||
@@ -1120,8 +1113,8 @@ BOOL WINAPI ImeRegisterWord(HKL, LPCWSTR reading, DWORD style,
     return result == ERROR_SUCCESS;
 }
 
-BOOL WINAPI ImeUnregisterWord(HKL, LPCWSTR reading, DWORD style,
-                              LPCWSTR registered)
+EXTERN_C BOOL WINAPI
+ImeUnregisterWord(LPCTSTR reading, DWORD style, LPCTSTR registered)
 {
     if (!reading || !registered || style != 0 ||
         !reading[0] || !registered[0])
@@ -1141,14 +1134,14 @@ BOOL WINAPI ImeUnregisterWord(HKL, LPCWSTR reading, DWORD style,
     return result == ERROR_SUCCESS;
 }
 
-UINT WINAPI ImeGetRegisterWordStyle(HKL, UINT, LPVOID)
+EXTERN_C UINT WINAPI
+ImeGetRegisterWordStyle(UINT, LPSTYLEBUF)
 {
     return 0;
 }
 
-UINT WINAPI ImeEnumRegisterWord(HKL, REGISTERWORDENUMPROCW callback,
-                                LPCWSTR readingFilter, DWORD style,
-                                LPCWSTR registeredFilter, LPVOID data)
+EXTERN_C UINT WINAPI
+ImeEnumRegisterWord(REGISTERWORDENUMPROC callback, LPCTSTR readingFilter, DWORD style, LPCTSTR registeredFilter, LPVOID data)
 {
     if (!callback || style != 0)
         return 0;
@@ -1170,9 +1163,7 @@ UINT WINAPI ImeEnumRegisterWord(HKL, REGISTERWORDENUMPROCW callback,
     return count;
 }
 
-}
-
-extern "C" BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
+EXTERN_C BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
 {
     if (reason == DLL_PROCESS_ATTACH)
         g_hInstance = instance;

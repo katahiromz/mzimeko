@@ -1,4 +1,4 @@
-#include "hanja.h"
+﻿#include "hanja.h"
 
 #include <algorithm>
 

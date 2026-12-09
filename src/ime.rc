@@ -1,6 +1,8 @@
 #include <windows.h>
 #include "ime_resource.h"
 
+1 ICON "sigma_korea.ico"
+
 IDD_DICTIONARY_EDITOR DIALOGEX 0, 0, 250, 222
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "MZ-IMEKO Settings"

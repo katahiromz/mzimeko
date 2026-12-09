@@ -211,6 +211,16 @@ bool IsModifierPressed(const BYTE* state, BYTE key)
     return state && (state[key] & 0x80) != 0;
 }
 
+bool IsHangulToggleKey(UINT key)
+{
+    return key == VK_HANGUL || key == VK_RMENU;
+}
+
+bool IsHanjaKey(UINT key)
+{
+    return key == VK_HANJA || key == VK_RCONTROL;
+}
+
 bool StoreCandidates(HIMC himc, const std::vector<std::wstring>& candidates,
                      DWORD selection)
 {
@@ -292,6 +302,13 @@ bool CanProcess(HIMC himc, UINT key, const BYTE* state)
 {
     if (key == VK_HANGUL)
         return true;
+    if (key == VK_RMENU)
+        return !IsModifierPressed(state, VK_CONTROL) &&
+               !IsModifierPressed(state, VK_LMENU);
+    if (key == VK_RCONTROL)
+        return HasKeys(himc) && !HasCandidates(himc) &&
+               !IsModifierPressed(state, VK_LCONTROL) &&
+               !IsModifierPressed(state, VK_MENU);
     if (IsModifierPressed(state, VK_CONTROL) ||
         IsModifierPressed(state, VK_MENU))
         return false;
@@ -451,7 +468,7 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
         return 0;
     }
 
-    if (data->candidateCount > 1 && key != VK_HANGUL) {
+    if (data->candidateCount > 1 && !IsHangulToggleKey(key)) {
         std::vector<std::wstring> candidates =
             HanjaCandidates(MakeComposer(*data).Text());
         if (key == VK_ESCAPE) {
@@ -492,7 +509,7 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
         return count;
     }
 
-    if (key == VK_HANGUL) {
+    if (IsHangulToggleKey(key)) {
         CloseCandidates(data, list, capacity, count);
         if (data->keyCount) {
             HangulComposer pending = MakeComposer(*data);
@@ -513,7 +530,7 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
     }
 
     HangulComposer composer = MakeComposer(*data);
-    if (key == VK_HANJA && data->keyCount) {
+    if (IsHanjaKey(key) && data->keyCount) {
         const std::vector<std::wstring> candidates =
             HanjaCandidates(composer.Text());
         if (candidates.size() > 1 &&

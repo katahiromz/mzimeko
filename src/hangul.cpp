@@ -3,6 +3,140 @@
 namespace {
 const int kNoInitial = -1;
 const int kNoVowel = -1;
+
+bool LayoutJamo(HangulKeyboardLayout layout, wchar_t key, wchar_t& jamo)
+{
+    switch (key) {
+    case L'!': jamo = 0x11bd; return true;
+    case L'\'': jamo = 0x1110; return true;
+    case L'/': jamo = 0x1169; return true;
+    case L'0': jamo = 0x110f; return true;
+    case L'1': jamo = 0x11c2; return true;
+    case L'2': jamo = 0x11bb; return true;
+    case L'3': jamo = 0x11b8; return true;
+    case L'4': jamo = 0x116d; return true;
+    case L'5': jamo = 0x1172; return true;
+    case L'6': jamo = 0x1163; return true;
+    case L'7': jamo = 0x1168; return true;
+    case L'8': jamo = 0x1174; return true;
+    case L'9': jamo = 0x116e; return true;
+    case L';': jamo = 0x1107; return true;
+    case L'A': jamo = 0x11ae; return true;
+    case L'C': jamo = layout == HANGUL_KEYBOARD_3_BEOLSIK_390
+                            ? 0x11b1 : 0x11bf; return true;
+    case L'D': jamo = layout == HANGUL_KEYBOARD_3_BEOLSIK_390
+                            ? 0x11b0 : 0x11b2; return true;
+    case L'E': jamo = layout == HANGUL_KEYBOARD_3_BEOLSIK_390
+                            ? 0x11bf : 0x11ac; return true;
+    case L'F': jamo = layout == HANGUL_KEYBOARD_3_BEOLSIK_390
+                            ? 0x11a9 : 0x11b1; return true;
+    case L'G':
+        if (layout != HANGUL_KEYBOARD_3_BEOLSIK_FINAL)
+            return false;
+        jamo = 0x1164;
+        return true;
+    case L'Q': jamo = 0x11c1; return true;
+    case L'R':
+        jamo = layout == HANGUL_KEYBOARD_3_BEOLSIK_390 ? 0x1164 : 0x11b6;
+        return true;
+    case L'S': jamo = 0x11ad; return true;
+    case L'T':
+        if (layout != HANGUL_KEYBOARD_3_BEOLSIK_FINAL)
+            return false;
+        jamo = 0x11b3;
+        return true;
+    case L'V':
+        jamo = layout == HANGUL_KEYBOARD_3_BEOLSIK_390 ? 0x11b6 : 0x11aa;
+        return true;
+    case L'W': jamo = 0x11c0; return true;
+    case L'X': jamo = 0x11b9; return true;
+    case L'Z': jamo = 0x11be; return true;
+    case L'@':
+        if (layout != HANGUL_KEYBOARD_3_BEOLSIK_FINAL)
+            return false;
+        jamo = 0x11b0;
+        return true;
+    case L'#':
+        if (layout != HANGUL_KEYBOARD_3_BEOLSIK_FINAL)
+            return false;
+        jamo = 0x11bd;
+        return true;
+    case L'$':
+        if (layout != HANGUL_KEYBOARD_3_BEOLSIK_FINAL)
+            return false;
+        jamo = 0x11b5;
+        return true;
+    case L'%':
+        if (layout != HANGUL_KEYBOARD_3_BEOLSIK_FINAL)
+            return false;
+        jamo = 0x11b4;
+        return true;
+    case L'a': jamo = 0x11bc; return true;
+    case L'b': jamo = 0x116e; return true;
+    case L'c': jamo = 0x1166; return true;
+    case L'd': jamo = 0x1175; return true;
+    case L'e': jamo = 0x1167; return true;
+    case L'f': jamo = 0x1161; return true;
+    case L'g': jamo = 0x1173; return true;
+    case L'h': jamo = 0x1102; return true;
+    case L'i': jamo = 0x1106; return true;
+    case L'j': jamo = 0x110b; return true;
+    case L'k': jamo = 0x1100; return true;
+    case L'l': jamo = 0x110c; return true;
+    case L'm': jamo = 0x1112; return true;
+    case L'n': jamo = 0x1109; return true;
+    case L'o': jamo = 0x110e; return true;
+    case L'p': jamo = 0x1111; return true;
+    case L'q': jamo = 0x11ba; return true;
+    case L'r': jamo = 0x1162; return true;
+    case L's': jamo = 0x11ab; return true;
+    case L't': jamo = 0x1165; return true;
+    case L'u': jamo = 0x1103; return true;
+    case L'v': jamo = 0x1169; return true;
+    case L'w': jamo = 0x11af; return true;
+    case L'x': jamo = 0x11a8; return true;
+    case L'y': jamo = 0x1105; return true;
+    case L'z': jamo = 0x11b7; return true;
+    default: return false;
+    }
+}
+
+bool JamoKeys(wchar_t jamo, std::wstring& keys)
+{
+    static const wchar_t initialKeys[] = {
+        L'r', L'R', L's', L'e', L'E', L'f', L'a', L'q', L'Q', L't',
+        L'T', L'd', L'w', L'W', L'c', L'z', L'x', L'v', L'g'
+    };
+    static const wchar_t* vowelKeys[] = {
+        L"k", L"o", L"i", L"O", L"j", L"p", L"u", L"P", L"h", L"hk",
+        L"ho", L"hl", L"y", L"n", L"nj", L"np", L"nl", L"b", L"m",
+        L"ml", L"l"
+    };
+    static const wchar_t* finalKeys[] = {
+        L"", L"r", L"R", L"rt", L"s", L"sw", L"sg", L"e", L"f", L"fr",
+        L"fa", L"fq", L"ft", L"fx", L"fv", L"fg", L"a", L"q", L"qt",
+        L"t", L"T", L"d", L"w", L"c", L"z", L"x", L"v", L"g"
+    };
+    if (jamo >= 0x1100 && jamo <= 0x1112) {
+        keys.assign(1, initialKeys[jamo - 0x1100]);
+    } else if (jamo >= 0x1161 && jamo <= 0x1175) {
+        keys = vowelKeys[jamo - 0x1161];
+    } else if (jamo >= 0x11a8 && jamo <= 0x11c2) {
+        keys = finalKeys[jamo - 0x11a7];
+    } else {
+        return false;
+    }
+    return true;
+}
+}
+
+HangulComposer::HangulComposer(HangulKeyboardLayout layout)
+    : layout_(layout)
+{
+    if (layout_ != HANGUL_KEYBOARD_2_BEOLSIK &&
+        layout_ != HANGUL_KEYBOARD_3_BEOLSIK_390 &&
+        layout_ != HANGUL_KEYBOARD_3_BEOLSIK_FINAL)
+        layout_ = HANGUL_KEYBOARD_2_BEOLSIK;
 }
 
 bool HangulComposer::IsConsonant(wchar_t key)
@@ -239,17 +373,43 @@ void HangulComposer::Apply(wchar_t key)
     current_.vowel = vowel;
 }
 
+void HangulComposer::ApplyKeyboardKey(wchar_t key)
+{
+    if (layout_ == HANGUL_KEYBOARD_2_BEOLSIK) {
+        Apply(key);
+        return;
+    }
+    wchar_t jamo = 0;
+    std::wstring strokes;
+    if (!LayoutJamo(layout_, key, jamo) || !JamoKeys(jamo, strokes))
+        return;
+    for (std::wstring::const_iterator it = strokes.begin();
+         it != strokes.end(); ++it)
+        Apply(*it);
+}
+
 void HangulComposer::Rebuild()
 {
     completed_.clear();
     current_ = Syllable();
     for (std::vector<wchar_t>::const_iterator it = keys_.begin(); it != keys_.end(); ++it)
-        Apply(*it);
+        ApplyKeyboardKey(*it);
+}
+
+bool HangulComposer::IsValidKey(HangulKeyboardLayout layout, wchar_t key)
+{
+    if (layout == HANGUL_KEYBOARD_2_BEOLSIK)
+        return IsConsonant(key) || IsVowel(key);
+    wchar_t jamo = 0;
+    std::wstring strokes;
+    return (layout == HANGUL_KEYBOARD_3_BEOLSIK_390 ||
+            layout == HANGUL_KEYBOARD_3_BEOLSIK_FINAL) &&
+        LayoutJamo(layout, key, jamo) && JamoKeys(jamo, strokes);
 }
 
 bool HangulComposer::Feed(wchar_t key)
 {
-    if (!IsConsonant(key) && !IsVowel(key))
+    if (!IsValidKey(layout_, key))
         return false;
     keys_.push_back(key);
     Rebuild();
@@ -260,8 +420,12 @@ bool HangulComposer::Backspace()
 {
     if (keys_.empty())
         return false;
-    if (!ReduceKeyOnBackspace(keys_.back()))
-        keys_.pop_back();
+    if (layout_ == HANGUL_KEYBOARD_2_BEOLSIK &&
+        ReduceKeyOnBackspace(keys_.back())) {
+        Rebuild();
+        return true;
+    }
+    keys_.pop_back();
     Rebuild();
     return true;
 }

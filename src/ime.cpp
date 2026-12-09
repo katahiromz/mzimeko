@@ -763,7 +763,7 @@ ImeInquire(IN LPIMEINFO info, OUT LPTSTR className, IN DWORD dwSystemInfoFlags)
     if (!info || !className || !RegisterUiClass())
         return FALSE;
     info->dwPrivateDataSize = sizeof(ImePrivate);
-    info->fdwProperty = IME_PROP_UNICODE | IME_PROP_AT_CARET;
+    info->fdwProperty = IME_PROP_UNICODE;
     info->fdwConversionCaps = IME_CMODE_NATIVE;
     info->fdwSentenceCaps = 0;
     info->fdwUICaps = 0;

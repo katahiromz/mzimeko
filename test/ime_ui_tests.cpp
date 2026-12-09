@@ -45,6 +45,8 @@ int wmain(int argc, wchar_t** argv)
     wc.cbSize = sizeof(wc);
     if (!inquire || !inquire(&info, name, 0) ||
         !inquire(&info, name, 0) ||
+        !(info.fdwProperty & IME_PROP_UNICODE) ||
+        (info.fdwProperty & IME_PROP_AT_CARET) ||
         !GetClassInfoExW(module, name, &wc) ||
         !(wc.style & CS_IME) || wc.cbWndExtra < 2 * sizeof(LONG_PTR) ||
         !wc.hIcon) {

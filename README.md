@@ -4,8 +4,10 @@ MZ-IME Korean Input
 `mzimeko` is a Windows IMM32 input method using the standard Korean 두벌식
 (2-beolsik) keyboard. It composes Hangul syllables inline, supports backspace
 and escape while composing, and commits the composition with Space or Enter.
-The `VK_HANGUL` key toggles Korean input; closing the IME leaves normal keyboard
-input to the application.
+The `VK_HANGUL` key toggles Korean input; on 101-key keyboards, Right Alt also
+toggles Korean input. Right Ctrl opens Hanja candidates while composing, as an
+alternative to `VK_HANJA`. Closing the IME leaves normal keyboard input to the
+application.
 
 While a supported Hangul word is being composed, press `VK_HANJA` to open its
 Hanja candidates. Use Up/Down or the displayed number keys to choose a

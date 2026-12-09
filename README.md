@@ -10,6 +10,8 @@ open; on 101-key keyboards, Right Alt does the same. Pressing either key while
 the IME is closed opens it in Hangul mode. Right Ctrl opens Hanja candidates
 while composing, as an alternative to `VK_HANJA`. Closing the IME leaves normal
 keyboard input to the application.
+On a Japanese keyboard, the unmodified half-width/full-width key also opens
+and closes MZ-IMEKO when its Korean keyboard layout is selected.
 
 While a supported Hangul word is being composed, press `VK_HANJA` to open its
 Hanja candidates. Use Up/Down or the displayed number keys to choose a
@@ -71,4 +73,6 @@ IME in SysWOW64, then registers each with the matching Windows architecture.
 On 32-bit Windows, run `ime_setup32.exe` with the 32-bit IME in `x86`.
 Setup requires administrator privileges and requests elevation when needed.
 After installation, add MZ-IMEKO from Korean keyboard options in Windows
-language settings.
+language settings and select it using the Windows input language selector
+(for example, Windows+Space). The half-width/full-width key toggles the
+selected IME; it does not switch from the Japanese input language to Korean.

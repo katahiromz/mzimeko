@@ -3,6 +3,12 @@ target_link_libraries(hangul_tests PRIVATE hangul_composer)
 add_test(NAME hangul_composer COMMAND hangul_tests)
 
 if(WIN32)
+    add_executable(ime_ui_tests ime_ui_tests.cpp)
+    target_compile_definitions(ime_ui_tests PRIVATE UNICODE _UNICODE WINVER=0x0601 _WIN32_WINNT=0x0601)
+    target_link_libraries(ime_ui_tests PRIVATE user32)
+    add_dependencies(ime_ui_tests mzimeko)
+    add_test(NAME ime_ui COMMAND ime_ui_tests $<TARGET_FILE:mzimeko>)
+
     add_executable(ime_version_tests ime_version_tests.cpp)
     target_link_libraries(ime_version_tests PRIVATE version)
     add_dependencies(ime_version_tests mzimeko)

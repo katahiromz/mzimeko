@@ -1,5 +1,6 @@
 #include "ime_internal.h"
 #include "ime_resource.h"
+#include "ime_keys.h"
 #include "hangul.h"
 #include "hanja.h"
 #include "immdev.h"
@@ -31,6 +32,30 @@ const DWORD kCompositionFlags =
     GCS_COMPSTR | GCS_COMPATTR | GCS_COMPCLAUSE | GCS_CURSORPOS;
 HINSTANCE g_hInstance = NULL;
 bool g_keyboardLayoutErrorShown = false;
+const WCHAR kUiClassName[] = L"MZIMEKO";
+
+bool RegisterUiClass()
+{
+    WNDCLASSEXW wc = {0};
+    wc.cbSize = sizeof(wc);
+    wc.style = CS_IME;
+    wc.lpfnWndProc = DefWindowProcW;
+    wc.cbWndExtra = 2 * sizeof(LONG_PTR);
+    wc.hInstance = g_hInstance;
+    wc.hIcon = LoadIconW(g_hInstance, MAKEINTRESOURCEW(1));
+    wc.hIconSm = wc.hIcon;
+    wc.lpszClassName = kUiClassName;
+    if (RegisterClassExW(&wc))
+        return true;
+    if (GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+        return false;
+    WNDCLASSEXW existing = {0};
+    existing.cbSize = sizeof(existing);
+    return GetClassInfoExW(g_hInstance, kUiClassName, &existing) &&
+           existing.hInstance == g_hInstance &&
+           existing.lpfnWndProc == DefWindowProcW &&
+           (existing.style & CS_IME) != 0;
+}
 
 struct ImePrivate {
     DWORD signature;
@@ -735,7 +760,7 @@ void CloseCandidates(ImePrivate* data, MzTransMsgList* list, UINT capacity,
 EXTERN_C BOOL WINAPI
 ImeInquire(IN LPIMEINFO info, OUT LPTSTR className, IN DWORD dwSystemInfoFlags)
 {
-    if (!info || !className)
+    if (!info || !className || !RegisterUiClass())
         return FALSE;
     info->dwPrivateDataSize = sizeof(ImePrivate);
     info->fdwProperty = IME_PROP_UNICODE | IME_PROP_AT_CARET;
@@ -744,7 +769,7 @@ ImeInquire(IN LPIMEINFO info, OUT LPTSTR className, IN DWORD dwSystemInfoFlags)
     info->fdwUICaps = 0;
     info->fdwSCSCaps = 0;
     info->fdwSelectCaps = SELECT_CAP_CONVERSION;
-    return SUCCEEDED(StringCchCopyW(className, 64, L"MZIMEKO"));
+    return SUCCEEDED(StringCchCopyW(className, 64, kUiClassName));
 }
 
 EXTERN_C DWORD WINAPI
@@ -812,6 +837,9 @@ EXTERN_C BOOL WINAPI ImeProcessKey(IN HIMC himc, IN UINT key, IN LPARAM keyData,
 {
     if (!himc || (keyData & 0x80000000))
         return FALSE;
+    if (IsJapaneseHalfFullKey(key, (keyData >> 16) & 0x1ff,
+                              GetKeyboardType(0), keyState))
+        return TRUE;
     return CanProcess(himc, key, keyState) ? TRUE : FALSE;
 }
 
@@ -825,6 +853,8 @@ ImeToAsciiEx(UINT key, UINT scanCode, CONST LPBYTE keyState, LPTRANSMSGLIST list
         list2->uMsgCount = 0;
         return 0;
     }
+    const bool halfFull = IsJapaneseHalfFullKey(
+        key, scanCode, GetKeyboardType(0), keyState);
     const UINT capacity = list2->uMsgCount;
     UINT count = 0;
     ImePrivate* data = LockPrivate(himc);
@@ -833,7 +863,7 @@ ImeToAsciiEx(UINT key, UINT scanCode, CONST LPBYTE keyState, LPTRANSMSGLIST list
         return 0;
     }
 
-    if (data->candidateCount > 1 && !IsHangulToggleKey(key)) {
+    if (data->candidateCount > 1 && !IsHangulToggleKey(key) && !halfFull) {
         std::vector<std::wstring> candidates;
         if (!GetHanjaCandidates(MakeComposer(*data).Text(), candidates)) {
             UnlockPrivate(himc);
@@ -894,7 +924,7 @@ ImeToAsciiEx(UINT key, UINT scanCode, CONST LPBYTE keyState, LPTRANSMSGLIST list
         return count;
     }
 
-    if (IsHangulToggleKey(key)) {
+    if (IsHangulToggleKey(key) || halfFull) {
         CloseCandidates(data, list2, capacity, count);
         if (data->keyCount) {
             HangulComposer pending = MakeComposer(*data);
@@ -907,13 +937,17 @@ ImeToAsciiEx(UINT key, UINT scanCode, CONST LPBYTE keyState, LPTRANSMSGLIST list
             const BOOL open = context->fOpen;
             DWORD conversion = context->fdwConversion;
             const DWORD sentence = context->fdwSentence;
-            if (open)
+            if (halfFull && !open)
+                conversion |= IME_CMODE_NATIVE;
+            else if (!halfFull && open)
                 conversion ^= IME_CMODE_NATIVE;
-            else
+            else if (!halfFull)
                 conversion |= IME_CMODE_NATIVE;
             ImmUnlockIMC(himc);
             ImmSetConversionStatus(himc, conversion, sentence);
-            if (!open)
+            if (halfFull)
+                ImmSetOpenStatus(himc, !open);
+            else if (!open)
                 ImmSetOpenStatus(himc, TRUE);
         }
         list2->uMsgCount = count;

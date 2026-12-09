@@ -60,6 +60,9 @@ cmake -S . -B build64 -A x64
 cmake --build build64 --config Release
 ```
 
+MSVC builds statically link the Visual C++ runtime, so the setup executables
+do not require a separate runtime installation.
+
 For a combined installation, place the 32-bit `mzimeko.ime` in `x86`,
 the 64-bit `mzimeko.ime` in `x64`, and `ime_setup32.exe` plus
 `ime_setup64.exe` together in the same directory. Run `ime_setup64.exe` on

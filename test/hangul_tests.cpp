@@ -1,4 +1,5 @@
 #include "hangul.h"
+#include "hanja.h"
 
 #include <cassert>
 
@@ -50,6 +51,27 @@ int main()
     composer.Clear();
     FeedKeys(composer, L"Rk");
     assert(composer.Text() == L"까");
+
+    std::vector<std::wstring> candidates = HanjaCandidates(L"한국");
+    assert(candidates.size() == 2);
+    assert(candidates[0] == L"한국");
+    assert(candidates[1] == L"韓國");
+
+    candidates = HanjaCandidates(L"대한민국");
+    assert(candidates.size() == 2);
+    assert(candidates[1] == L"大韓民國");
+
+    composer.Clear();
+    FeedKeys(composer, L"gksrnr");
+    assert(composer.Text() == L"한국");
+    candidates = HanjaCandidates(composer.Text());
+    assert(candidates.size() == 2);
+    assert(candidates[1] == L"韓國");
+
+    candidates = HanjaCandidates(L"없는단어");
+    assert(candidates.size() == 1);
+    assert(candidates[0] == L"없는단어");
+    assert(HanjaCandidates(L"").empty());
 
     return 0;
 }

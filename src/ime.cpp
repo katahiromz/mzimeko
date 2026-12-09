@@ -1,15 +1,20 @@
 #include "ime_internal.h"
 #include "hangul.h"
+#include "hanja.h"
 
 #include <cstring>
 #include <strsafe.h>
+#include <vector>
 
 #ifndef VK_HANGUL
 #define VK_HANGUL 0x15
 #endif
+#ifndef VK_HANJA
+#define VK_HANJA 0x19
+#endif
 
 namespace {
-const DWORD kPrivateSignature = 0x4F4B5A4D; // "MZKO"
+const DWORD kPrivateSignature = 0x314B5A4D; // "MZK1"
 const size_t kMaxKeys = 256;
 const DWORD kCompositionFlags =
     GCS_COMPSTR | GCS_COMPATTR | GCS_COMPCLAUSE | GCS_CURSORPOS;
@@ -18,6 +23,8 @@ struct ImePrivate {
     DWORD signature;
     DWORD keyCount;
     WCHAR keys[kMaxKeys];
+    DWORD candidateIndex;
+    DWORD candidateCount;
 };
 
 ImePrivate* LockPrivate(HIMC himc)
@@ -204,6 +211,75 @@ bool IsModifierPressed(const BYTE* state, BYTE key)
     return state && (state[key] & 0x80) != 0;
 }
 
+bool StoreCandidates(HIMC himc, const std::vector<std::wstring>& candidates,
+                     DWORD selection)
+{
+    if (candidates.empty() || candidates.size() > 32 ||
+        selection >= candidates.size())
+        return false;
+
+    const DWORD listHeaderSize = sizeof(CANDIDATELIST) +
+        static_cast<DWORD>(candidates.size() - 1) * sizeof(DWORD);
+    DWORD listSize = listHeaderSize;
+    for (std::vector<std::wstring>::const_iterator it = candidates.begin();
+         it != candidates.end(); ++it) {
+        listSize += static_cast<DWORD>((it->size() + 1) * sizeof(WCHAR));
+    }
+    const DWORD totalSize = sizeof(CANDIDATEINFO) + listSize;
+
+    MzInputContext* context = ImmLockIMC(himc);
+    if (!context)
+        return false;
+    HIMCC handle = context->hCandInfo
+        ? ImmReSizeIMCC(context->hCandInfo, totalSize)
+        : ImmCreateIMCC(totalSize);
+    if (handle)
+        context->hCandInfo = handle;
+    ImmUnlockIMC(himc);
+    if (!handle)
+        return false;
+
+    BYTE* buffer = static_cast<BYTE*>(ImmLockIMCC(handle));
+    if (!buffer)
+        return false;
+    std::memset(buffer, 0, totalSize);
+    CANDIDATEINFO* info = reinterpret_cast<CANDIDATEINFO*>(buffer);
+    info->dwSize = totalSize;
+    info->dwCount = 1;
+    info->dwOffset[0] = sizeof(CANDIDATEINFO);
+
+    CANDIDATELIST* list = reinterpret_cast<CANDIDATELIST*>(
+        buffer + sizeof(CANDIDATEINFO));
+    list->dwSize = listSize;
+    list->dwStyle = IME_CAND_READ;
+    list->dwCount = static_cast<DWORD>(candidates.size());
+    list->dwSelection = selection;
+    list->dwPageStart = 0;
+    list->dwPageSize = static_cast<DWORD>(candidates.size());
+
+    DWORD offset = listHeaderSize;
+    for (DWORD i = 0; i < candidates.size(); ++i) {
+        list->dwOffset[i] = offset;
+        const std::wstring& candidate = candidates[i];
+        const DWORD bytes = static_cast<DWORD>(
+            (candidate.size() + 1) * sizeof(WCHAR));
+        std::memcpy(reinterpret_cast<BYTE*>(list) + offset,
+                    candidate.c_str(), bytes);
+        offset += bytes;
+    }
+    return ImmUnlockIMCC(handle) != FALSE;
+}
+
+bool HasCandidates(HIMC himc)
+{
+    ImePrivate* data = LockPrivate(himc);
+    if (!data)
+        return false;
+    const bool active = data->candidateCount > 1;
+    UnlockPrivate(himc);
+    return active;
+}
+
 bool IsPrintableSeparator(UINT key)
 {
     return (key >= '0' && key <= '9') ||
@@ -219,6 +295,11 @@ bool CanProcess(HIMC himc, UINT key, const BYTE* state)
     if (IsModifierPressed(state, VK_CONTROL) ||
         IsModifierPressed(state, VK_MENU))
         return false;
+    if (HasCandidates(himc)) {
+        return key == VK_UP || key == VK_DOWN || key == VK_RETURN ||
+               key == VK_SPACE || key == VK_ESCAPE ||
+               (key >= '0' && key <= '9');
+    }
     if (key >= 'A' && key <= 'Z') {
         MzInputContext* context = ImmLockIMC(himc);
         if (!context)
@@ -231,21 +312,36 @@ bool CanProcess(HIMC himc, UINT key, const BYTE* state)
     if (HasKeys(himc)) {
         return key == VK_BACK || key == VK_ESCAPE ||
                key == VK_RETURN || key == VK_SPACE ||
-               IsPrintableSeparator(key);
+               key == VK_HANJA || IsPrintableSeparator(key);
     }
     return false;
 }
 
-void FinishComposition(HIMC himc, ImePrivate* data, MzTransMsgList* list,
+bool FinishComposition(HIMC himc, ImePrivate* data, MzTransMsgList* list,
                        UINT capacity, UINT& count, const std::wstring& text)
 {
+    if (!text.empty() && !StoreComposition(himc, text, true))
+        return false;
+    if (data->candidateCount > 1)
+        AddMessage(list, capacity, count, WM_IME_NOTIFY,
+                   IMN_CLOSECANDIDATE, 1);
     if (!text.empty()) {
-        StoreComposition(himc, text, true);
         AddMessage(list, capacity, count, WM_IME_COMPOSITION, 0,
                    GCS_RESULTSTR | GCS_RESULTCLAUSE);
     }
     ClearKeys(data);
+    data->candidateCount = 0;
     AddMessage(list, capacity, count, WM_IME_ENDCOMPOSITION);
+    return true;
+}
+
+void CloseCandidates(ImePrivate* data, MzTransMsgList* list, UINT capacity,
+                     UINT& count)
+{
+    if (data->candidateCount > 1)
+        AddMessage(list, capacity, count, WM_IME_NOTIFY,
+                   IMN_CLOSECANDIDATE, 1);
+    data->candidateCount = 0;
 }
 }
 
@@ -270,9 +366,44 @@ BOOL WINAPI ImeInquire(MzImeInfo* info, WCHAR* className, DWORD)
     return SUCCEEDED(StringCchCopyW(className, 64, L"MZIMEKO"));
 }
 
-DWORD WINAPI ImeConversionList(HIMC, LPCWSTR, LPVOID, DWORD, UINT)
+DWORD WINAPI ImeConversionList(HIMC, LPCWSTR source, LPVOID destination,
+                               DWORD bufferLength, UINT flags)
 {
-    return 0;
+    if (!source || flags != GCL_CONVERSION)
+        return 0;
+    const std::vector<std::wstring> candidates =
+        HanjaCandidates(source);
+    if (candidates.size() < 2)
+        return 0;
+
+    const DWORD headerSize = sizeof(CANDIDATELIST) +
+        static_cast<DWORD>(candidates.size() - 1) * sizeof(DWORD);
+    DWORD required = headerSize;
+    for (std::vector<std::wstring>::const_iterator it = candidates.begin();
+         it != candidates.end(); ++it)
+        required += static_cast<DWORD>((it->size() + 1) * sizeof(WCHAR));
+
+    if (destination && bufferLength >= required) {
+        BYTE* buffer = static_cast<BYTE*>(destination);
+        std::memset(buffer, 0, required);
+        CANDIDATELIST* list = reinterpret_cast<CANDIDATELIST*>(buffer);
+        list->dwSize = required;
+        list->dwStyle = IME_CAND_READ;
+        list->dwCount = static_cast<DWORD>(candidates.size());
+        list->dwSelection = 0;
+        list->dwPageStart = 0;
+        list->dwPageSize = static_cast<DWORD>(candidates.size());
+        DWORD offset = headerSize;
+        for (DWORD i = 0; i < candidates.size(); ++i) {
+            list->dwOffset[i] = offset;
+            const std::wstring& candidate = candidates[i];
+            const DWORD bytes = static_cast<DWORD>(
+                (candidate.size() + 1) * sizeof(WCHAR));
+            std::memcpy(buffer + offset, candidate.c_str(), bytes);
+            offset += bytes;
+        }
+    }
+    return required;
 }
 
 BOOL WINAPI ImeDestroy(UINT)
@@ -320,7 +451,49 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
         return 0;
     }
 
+    if (data->candidateCount > 1 && key != VK_HANGUL) {
+        std::vector<std::wstring> candidates =
+            HanjaCandidates(MakeComposer(*data).Text());
+        if (key == VK_ESCAPE) {
+            CloseCandidates(data, list, capacity, count);
+        } else if (key == VK_UP || key == VK_DOWN) {
+            if (key == VK_UP) {
+                data->candidateIndex = data->candidateIndex == 0
+                    ? data->candidateCount - 1 : data->candidateIndex - 1;
+            } else {
+                data->candidateIndex =
+                    (data->candidateIndex + 1) % data->candidateCount;
+            }
+            if (StoreCandidates(himc, candidates, data->candidateIndex))
+                AddMessage(list, capacity, count, WM_IME_NOTIFY,
+                           IMN_CHANGECANDIDATE, 1);
+        } else {
+            DWORD selection = data->candidateIndex;
+            bool commit = key == VK_RETURN || key == VK_SPACE;
+            if (key >= '1' && key <= '9') {
+                selection = key - '1';
+                commit = selection < data->candidateCount;
+            } else if (key == '0') {
+                selection = 9;
+                commit = selection < data->candidateCount;
+            }
+            if (commit && selection < candidates.size()) {
+                const std::wstring result = candidates[selection];
+                if (!FinishComposition(himc, data, list, capacity, count,
+                                       result)) {
+                    UnlockPrivate(himc);
+                    list->uMsgCount = 0;
+                    return 0;
+                }
+            }
+        }
+        UnlockPrivate(himc);
+        list->uMsgCount = count;
+        return count;
+    }
+
     if (key == VK_HANGUL) {
+        CloseCandidates(data, list, capacity, count);
         if (data->keyCount) {
             HangulComposer pending = MakeComposer(*data);
             FinishComposition(himc, data, list, capacity, count,
@@ -340,6 +513,20 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
     }
 
     HangulComposer composer = MakeComposer(*data);
+    if (key == VK_HANJA && data->keyCount) {
+        const std::vector<std::wstring> candidates =
+            HanjaCandidates(composer.Text());
+        if (candidates.size() > 1 &&
+            StoreCandidates(himc, candidates, 0)) {
+            data->candidateIndex = 0;
+            data->candidateCount = static_cast<DWORD>(candidates.size());
+            AddMessage(list, capacity, count, WM_IME_NOTIFY,
+                       IMN_OPENCANDIDATE, 1);
+        }
+        UnlockPrivate(himc);
+        list->uMsgCount = count;
+        return count;
+    }
     if (key >= 'A' && key <= 'Z') {
         const wchar_t letter = IsModifierPressed(keyState, VK_SHIFT)
             ? static_cast<wchar_t>(key)
@@ -422,9 +609,14 @@ BOOL WINAPI NotifyIME(HIMC himc, DWORD action, DWORD index, DWORD value)
         if (!data)
             return FALSE;
         const bool hasKeys = data->keyCount != 0;
+        const bool hasCandidates = data->candidateCount > 1;
         const bool commit = index == CPS_COMPLETE;
         if (!hasKeys) {
+            data->candidateCount = 0;
             UnlockPrivate(himc);
+            if (hasCandidates)
+                return GenerateMessage(himc, WM_IME_NOTIFY,
+                                       IMN_CLOSECANDIDATE, 1);
             return TRUE;
         }
         if (commit && hasKeys) {
@@ -440,7 +632,11 @@ BOOL WINAPI NotifyIME(HIMC himc, DWORD action, DWORD index, DWORD value)
             }
         }
         ClearKeys(data);
+        data->candidateCount = 0;
         UnlockPrivate(himc);
+        if (hasCandidates &&
+            !GenerateMessage(himc, WM_IME_NOTIFY, IMN_CLOSECANDIDATE, 1))
+            return FALSE;
         const LPARAM composition = commit
             ? GCS_RESULTSTR | GCS_RESULTCLAUSE : kCompositionFlags;
         if (!GenerateMessage(himc, WM_IME_COMPOSITION, 0, composition))

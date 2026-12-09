@@ -20,16 +20,19 @@ extern "C" BOOL WINAPI ImeUnregisterWord(HKL, LPCWSTR, DWORD, LPCWSTR);
 #endif
 
 namespace {
-const DWORD kPrivateSignature = 0x314B5A4D; // "MZK1"
+const DWORD kPrivateSignature = 0x324B5A4D; // "MZK2"
 const size_t kMaxKeys = 256;
 const DWORD kCandidatePageSize = 10;
 const WCHAR kUserDictionaryKey[] =
     L"Software\\Katayama Hirofumi MZ\\mzimeko\\Dictionary";
+const WCHAR kImeSettingsKey[] = L"Software\\Katayama Hirofumi MZ\\mzimeko";
+const WCHAR kKeyboardLayoutValue[] = L"KeyboardLayout";
 const size_t kMaxUserWordLength = 64;
 const DWORD kMaxUserDictionaryEntries = 4096;
 const DWORD kCompositionFlags =
     GCS_COMPSTR | GCS_COMPATTR | GCS_COMPCLAUSE | GCS_CURSORPOS;
 HINSTANCE g_hInstance = NULL;
+bool g_keyboardLayoutErrorShown = false;
 
 struct ImePrivate {
     DWORD signature;
@@ -37,6 +40,7 @@ struct ImePrivate {
     WCHAR keys[kMaxKeys];
     DWORD candidateIndex;
     DWORD candidateCount;
+    DWORD keyboardLayout;
 };
 
 ImePrivate* LockPrivate(HIMC himc)
@@ -96,7 +100,11 @@ bool HasKeys(HIMC himc)
 
 HangulComposer MakeComposer(const ImePrivate& data)
 {
-    HangulComposer composer;
+    const HangulKeyboardLayout layout =
+        data.keyboardLayout <= HANGUL_KEYBOARD_3_BEOLSIK_FINAL
+        ? static_cast<HangulKeyboardLayout>(data.keyboardLayout)
+        : HANGUL_KEYBOARD_2_BEOLSIK;
+    HangulComposer composer(layout);
     for (DWORD i = 0; i < data.keyCount; ++i)
         composer.Feed(data.keys[i]);
     return composer;
@@ -289,6 +297,55 @@ bool ReadUserDictionary(
     return true;
 }
 
+bool ReadKeyboardLayoutSetting(DWORD& layout)
+{
+    layout = HANGUL_KEYBOARD_2_BEOLSIK;
+    HKEY key = NULL;
+    LONG result = RegOpenKeyExW(HKEY_CURRENT_USER, kImeSettingsKey, 0,
+                                KEY_QUERY_VALUE, &key);
+    if (result == ERROR_FILE_NOT_FOUND)
+        return true;
+    if (result != ERROR_SUCCESS)
+        return false;
+
+    DWORD type = 0;
+    DWORD size = sizeof(layout);
+    result = RegQueryValueExW(key, kKeyboardLayoutValue, NULL, &type,
+                              reinterpret_cast<BYTE*>(&layout), &size);
+    RegCloseKey(key);
+    if (result == ERROR_FILE_NOT_FOUND)
+        return true;
+    return result == ERROR_SUCCESS && type == REG_DWORD &&
+        size == sizeof(layout) &&
+        layout <= HANGUL_KEYBOARD_3_BEOLSIK_FINAL;
+}
+
+void ShowKeyboardLayoutError()
+{
+    if (g_keyboardLayoutErrorShown)
+        return;
+    g_keyboardLayoutErrorShown = true;
+    MessageBoxW(NULL, L"The keyboard layout setting could not be read.",
+                L"MZ-IMEKO Settings", MB_OK | MB_ICONERROR);
+}
+
+bool WriteKeyboardLayoutSetting(DWORD layout)
+{
+    if (layout > HANGUL_KEYBOARD_3_BEOLSIK_FINAL)
+        return false;
+    HKEY key = NULL;
+    LONG result = RegCreateKeyExW(HKEY_CURRENT_USER, kImeSettingsKey, 0,
+                                  NULL, REG_OPTION_NON_VOLATILE,
+                                  KEY_SET_VALUE, NULL, &key, NULL);
+    if (result != ERROR_SUCCESS)
+        return false;
+    result = RegSetValueExW(key, kKeyboardLayoutValue, 0, REG_DWORD,
+                            reinterpret_cast<const BYTE*>(&layout),
+                            sizeof(layout));
+    RegCloseKey(key);
+    return result == ERROR_SUCCESS;
+}
+
 void PopulateDictionaryList(HWND dialog,
     const std::vector<std::pair<std::wstring, std::wstring> >& entries)
 {
@@ -319,6 +376,20 @@ INT_PTR CALLBACK DictionaryEditorProc(HWND dialog, UINT message,
         entries = reinterpret_cast<
             std::vector<std::pair<std::wstring, std::wstring> >*>(lParam);
         SetWindowLongPtrW(dialog, DWLP_USER, reinterpret_cast<LONG_PTR>(entries));
+        DWORD selectedLayout = HANGUL_KEYBOARD_2_BEOLSIK;
+        if (!ReadKeyboardLayoutSetting(selectedLayout)) {
+            ShowKeyboardLayoutError();
+            EndDialog(dialog, IDCANCEL);
+            return TRUE;
+        }
+        SendDlgItemMessageW(dialog, IDC_KEYBOARD_LAYOUT, CB_ADDSTRING, 0,
+                            reinterpret_cast<LPARAM>(L"2-beolsik"));
+        SendDlgItemMessageW(dialog, IDC_KEYBOARD_LAYOUT, CB_ADDSTRING, 0,
+                            reinterpret_cast<LPARAM>(L"3-beolsik 390"));
+        SendDlgItemMessageW(dialog, IDC_KEYBOARD_LAYOUT, CB_ADDSTRING, 0,
+                            reinterpret_cast<LPARAM>(L"3-beolsik Final"));
+        SendDlgItemMessageW(dialog, IDC_KEYBOARD_LAYOUT, CB_SETCURSEL,
+                            selectedLayout, 0);
         if (!ReadUserDictionary(*entries)) {
             ShowDictionaryError(dialog);
             EndDialog(dialog, IDCANCEL);
@@ -339,6 +410,17 @@ INT_PTR CALLBACK DictionaryEditorProc(HWND dialog, UINT message,
     if (message == WM_COMMAND) {
         const WORD control = LOWORD(wParam);
         const WORD notification = HIWORD(wParam);
+        if (control == IDC_KEYBOARD_LAYOUT &&
+            notification == CBN_SELCHANGE) {
+            const LRESULT selection = SendDlgItemMessageW(
+                dialog, IDC_KEYBOARD_LAYOUT, CB_GETCURSEL, 0, 0);
+            if (selection < 0 ||
+                !WriteKeyboardLayoutSetting(static_cast<DWORD>(selection))) {
+                MessageBoxW(dialog, L"The keyboard layout could not be saved.",
+                            L"MZ-IMEKO Settings", MB_OK | MB_ICONERROR);
+            }
+            return TRUE;
+        }
         if (control == IDC_DICTIONARY_ENTRIES &&
             notification == LBN_SELCHANGE) {
             const LRESULT selection = SendDlgItemMessageW(
@@ -534,6 +616,49 @@ bool IsPrintableSeparator(UINT key)
            key == VK_OEM_102;
 }
 
+bool GetInputToken(UINT key, const BYTE* state, wchar_t& token)
+{
+    const bool shifted = IsModifierPressed(state, VK_SHIFT);
+    if (key >= 'A' && key <= 'Z') {
+        token = shifted ? static_cast<wchar_t>(key)
+                        : static_cast<wchar_t>(key + ('a' - 'A'));
+        return true;
+    }
+    if (key >= '0' && key <= '9') {
+        static const wchar_t shiftedDigits[] = L")!@#$%^&*(";
+        token = shifted ? shiftedDigits[key - '0']
+                        : static_cast<wchar_t>(key);
+        return true;
+    }
+    switch (key) {
+    case VK_OEM_1: token = shifted ? L':' : L';'; return true;
+    case VK_OEM_PLUS: token = shifted ? L'+' : L'='; return true;
+    case VK_OEM_COMMA: token = shifted ? L'<' : L','; return true;
+    case VK_OEM_MINUS: token = shifted ? L'_' : L'-'; return true;
+    case VK_OEM_PERIOD: token = shifted ? L'>' : L'.'; return true;
+    case VK_OEM_2: token = shifted ? L'?' : L'/'; return true;
+    case VK_OEM_3: token = shifted ? L'~' : L'`'; return true;
+    case VK_OEM_4: token = shifted ? L'{' : L'['; return true;
+    case VK_OEM_5: token = shifted ? L'|' : L'\\'; return true;
+    case VK_OEM_6: token = shifted ? L'}' : L']'; return true;
+    case VK_OEM_7: token = shifted ? L'"' : L'\''; return true;
+    case VK_OEM_102: token = shifted ? L'|' : L'\\'; return true;
+    default: return false;
+    }
+}
+
+bool ActiveKeyboardLayout(HIMC himc, DWORD& layout)
+{
+    ImePrivate* data = LockPrivate(himc);
+    if (!data)
+        return false;
+    const bool hasKeys = data->keyCount != 0;
+    if (hasKeys)
+        layout = data->keyboardLayout;
+    UnlockPrivate(himc);
+    return hasKeys || ReadKeyboardLayoutSetting(layout);
+}
+
 bool CanProcess(HIMC himc, UINT key, const BYTE* state)
 {
     if (key == VK_HANGUL)
@@ -554,21 +679,33 @@ bool CanProcess(HIMC himc, UINT key, const BYTE* state)
                key == VK_PRIOR || key == VK_NEXT ||
                (key >= '0' && key <= '9');
     }
-    if (key >= 'A' && key <= 'Z') {
+    const bool hasKeys = HasKeys(himc);
+    bool open = true;
+    if (!hasKeys) {
         MzInputContext* context = ImmLockIMC(himc);
         if (!context)
             return false;
-        const bool open = context->fOpen &&
+        open = context->fOpen &&
             (context->fdwConversion & IME_CMODE_NATIVE);
         ImmUnlockIMC(himc);
-        return open;
+        if (!open)
+            return false;
     }
-    if (HasKeys(himc)) {
+    wchar_t token = 0;
+    DWORD layout = HANGUL_KEYBOARD_2_BEOLSIK;
+    if (!ActiveKeyboardLayout(himc, layout)) {
+        ShowKeyboardLayoutError();
+        return false;
+    }
+    const bool inputKey = GetInputToken(key, state, token) &&
+        HangulComposer::IsValidKey(
+            static_cast<HangulKeyboardLayout>(layout), token);
+    if (hasKeys) {
         return key == VK_BACK || key == VK_ESCAPE ||
                key == VK_RETURN || key == VK_SPACE ||
-               key == VK_HANJA || IsPrintableSeparator(key);
+               key == VK_HANJA || inputKey || IsPrintableSeparator(key);
     }
-    return false;
+    return inputKey;
 }
 
 bool FinishComposition(HIMC himc, ImePrivate* data, MzTransMsgList* list,
@@ -793,6 +930,13 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
         return count;
     }
 
+    if (data->keyCount == 0 &&
+        !ReadKeyboardLayoutSetting(data->keyboardLayout)) {
+        ShowKeyboardLayoutError();
+        UnlockPrivate(himc);
+        list->uMsgCount = 0;
+        return 0;
+    }
     HangulComposer composer = MakeComposer(*data);
     if (IsHanjaKey(key) && data->keyCount) {
         std::vector<std::wstring> candidates;
@@ -812,26 +956,26 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
         list->uMsgCount = count;
         return count;
     }
-    if (key >= 'A' && key <= 'Z') {
-        const wchar_t letter = IsModifierPressed(keyState, VK_SHIFT)
-            ? static_cast<wchar_t>(key)
-            : static_cast<wchar_t>(key + ('a' - 'A'));
+    wchar_t inputToken = 0;
+    if (GetInputToken(key, keyState, inputToken) &&
+        composer.Feed(inputToken)) {
         if (data->keyCount == kMaxKeys) {
             UnlockPrivate(himc);
             list->uMsgCount = 0;
             return 0;
         }
-        if (composer.Feed(letter)) {
-            if (data->keyCount == 0)
-                AddMessage(list, capacity, count, WM_IME_STARTCOMPOSITION);
-            data->keys[data->keyCount++] = letter;
-            composer = MakeComposer(*data);
-            if (StoreComposition(himc, composer.Text(), false))
-                AddMessage(list, capacity, count, WM_IME_COMPOSITION, 0,
-                           kCompositionFlags);
-        }
+        if (data->keyCount == 0)
+            AddMessage(list, capacity, count, WM_IME_STARTCOMPOSITION);
+        data->keys[data->keyCount++] = inputToken;
+        composer = MakeComposer(*data);
+        if (StoreComposition(himc, composer.Text(), false))
+            AddMessage(list, capacity, count, WM_IME_COMPOSITION, 0,
+                       kCompositionFlags);
     } else if (key == VK_BACK && data->keyCount) {
-        if (!HangulComposer::ReduceKeyOnBackspace(
+        const HangulKeyboardLayout layout =
+            static_cast<HangulKeyboardLayout>(data->keyboardLayout);
+        if (layout != HANGUL_KEYBOARD_2_BEOLSIK ||
+            !HangulComposer::ReduceKeyOnBackspace(
                 data->keys[data->keyCount - 1]))
             --data->keyCount;
         composer = MakeComposer(*data);

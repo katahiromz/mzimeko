@@ -1,9 +1,10 @@
 # mzimeko
 MZ-IME Korean Input
 
-`mzimeko` is a Windows IMM32 input method using the standard Korean 두벌식
-(2-beolsik) keyboard. It composes Hangul syllables inline, supports backspace
-and escape while composing, and commits the composition with Space or Enter.
+`mzimeko` is a Windows IMM32 input method with selectable Korean 두벌식
+(2-beolsik), 세벌식 390, and 세벌식 Final keyboard layouts. It composes Hangul
+syllables inline, supports backspace and escape while composing, and commits the
+composition with Space or Enter.
 The `VK_HANGUL` key toggles between Hangul and Latin input while the IME remains
 open; on 101-key keyboards, Right Alt does the same. Pressing either key while
 the IME is closed opens it in Hangul mode. Right Ctrl opens Hanja candidates
@@ -15,8 +16,8 @@ Hanja candidates. Use Up/Down or the displayed number keys to choose a
 candidate; Page Up/Down moves between candidate pages. Press Enter or Space to
 commit the selected candidate; Escape closes the list and keeps the Hangul
 composition. Number keys select a candidate on the current page. The built-in
-dictionary includes common terms such as 한국 (韓國), 학교 (學校), and
-대한민국 (大韓民國); unmatched words remain available as Hangul without
+dictionary includes common terms such as 한국 (韓國), 학교 (學校), 질문 (質問),
+and 대한민국 (大韓民國); unmatched words remain available as Hangul without
 conversion.
 Dictionary terms can also be converted within a longer composition, with the
 surrounding Hangul preserved in the candidate.
@@ -26,18 +27,17 @@ surrounding Hangul preserved in the candidate.
 | Feature | Status |
 | --- | --- |
 | Windows IMM32 IME, 32-bit and 64-bit builds | Implemented |
-| Standard Korean 2-beolsik Hangul composition, including compound vowels/finals | Implemented |
+| Korean 2-beolsik, 3-beolsik 390, and 3-beolsik Final composition | Implemented |
 | Inline composition, backspace, Escape cancel, Space/Enter commit | Implemented |
 | Hangul/Latin mode toggle (`VK_HANGUL`, Right Alt) | Implemented |
-| Hanja candidate list, arrow/page navigation, number selection, and built-in dictionary | Implemented; dictionary is limited |
+| Hanja candidate list, arrow/page navigation, number selection, and built-in common-word dictionary | Implemented; dictionary is limited |
 | Full-width alphanumeric input | Not implemented |
 | User dictionary registration, removal, enumeration, and Hanja conversion via IMM32 | Implemented |
 | User dictionary editor | Implemented through the IME configuration dialog |
-| Alternative Korean keyboard layouts (including 3-beolsik) | Not implemented |
-| Hanja conversion beyond built-in dictionary entries | Not implemented |
 
-Open the MZ-IMEKO configuration dialog from Windows' Korean keyboard options to
-add, update, or remove user dictionary entries. User dictionary entries are stored per Windows user under
+Select the keyboard layout in the MZ-IMEKO configuration dialog, available
+from Windows' Korean keyboard options. The same dialog lets you add, update, or
+remove user dictionary entries. User dictionary entries are stored per Windows user under
 `HKCU\Software\Katayama Hirofumi MZ\mzimeko\Dictionary`. Applications can
 manage them through the standard IMM32 `ImeRegisterWord`, `ImeUnregisterWord`, and
 `ImeEnumRegisterWord` APIs (style `0`).

@@ -3,10 +3,19 @@
 #include <string>
 #include <vector>
 
+enum HangulKeyboardLayout {
+    HANGUL_KEYBOARD_2_BEOLSIK = 0,
+    HANGUL_KEYBOARD_3_BEOLSIK_390 = 1,
+    HANGUL_KEYBOARD_3_BEOLSIK_FINAL = 2
+};
+
 class HangulComposer {
 public:
+    explicit HangulComposer(
+        HangulKeyboardLayout layout = HANGUL_KEYBOARD_2_BEOLSIK);
     bool Feed(wchar_t key);
     bool Backspace();
+    static bool IsValidKey(HangulKeyboardLayout layout, wchar_t key);
     static bool ReduceKeyOnBackspace(wchar_t& key);
     void Clear();
     std::wstring Text() const;
@@ -23,9 +32,11 @@ private:
     std::vector<wchar_t> keys_;
     std::vector<wchar_t> completed_;
     Syllable current_;
+    HangulKeyboardLayout layout_;
 
     void Rebuild();
     void Apply(wchar_t key);
+    void ApplyKeyboardKey(wchar_t key);
     void FinishCurrent();
     static bool IsConsonant(wchar_t key);
     static bool IsVowel(wchar_t key);

@@ -135,7 +135,40 @@ int main()
     assert(candidates.size() == 2);
     assert(candidates[0] == L"없는단어");
     assert(candidates[1] == L"없는單語");
+    candidates = HanjaCandidates(L"질문");
+    assert(candidates.size() == 2);
+    assert(candidates[1] == L"質問");
+    candidates = HanjaCandidates(L"대화");
+    assert(candidates.size() == 2);
+    assert(candidates[1] == L"對話");
     assert(HanjaCandidates(L"").empty());
+
+    HangulComposer composer390(HANGUL_KEYBOARD_3_BEOLSIK_390);
+    FeedKeys(composer390, L"mfskbx");
+    assert(composer390.Text() == L"한국");
+    composer390.Clear();
+    FeedKeys(composer390, L"kfF");
+    assert(composer390.Text() == L"갂");
+    composer390.Clear();
+    FeedKeys(composer390, L"1f");
+    assert(composer390.Text() == L"하");
+
+    HangulComposer composerFinal(HANGUL_KEYBOARD_3_BEOLSIK_FINAL);
+    FeedKeys(composerFinal, L"mfskbx");
+    assert(composerFinal.Text() == L"한국");
+    composerFinal.Clear();
+    FeedKeys(composerFinal, L"kfF");
+    assert(composerFinal.Text() == L"갊");
+    assert(composerFinal.Backspace());
+    assert(composerFinal.Text() == L"가");
+    composerFinal.Clear();
+    FeedKeys(composerFinal, L"kf@");
+    assert(composerFinal.Text() == L"갉");
+    assert(composerFinal.Backspace());
+    assert(composerFinal.Text() == L"가");
+    composerFinal.Clear();
+    FeedKeys(composerFinal, L"G");
+    assert(composerFinal.Text() == L"얘");
 
     return 0;
 }

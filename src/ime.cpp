@@ -16,6 +16,7 @@
 namespace {
 const DWORD kPrivateSignature = 0x314B5A4D; // "MZK1"
 const size_t kMaxKeys = 256;
+const DWORD kCandidatePageSize = 10;
 const DWORD kCompositionFlags =
     GCS_COMPSTR | GCS_COMPATTR | GCS_COMPCLAUSE | GCS_CURSORPOS;
 
@@ -264,8 +265,11 @@ bool StoreCandidates(HIMC himc, const std::vector<std::wstring>& candidates,
     list->dwStyle = IME_CAND_READ;
     list->dwCount = static_cast<DWORD>(candidates.size());
     list->dwSelection = selection;
-    list->dwPageStart = 0;
-    list->dwPageSize = static_cast<DWORD>(candidates.size());
+    list->dwPageStart = (selection / kCandidatePageSize) * kCandidatePageSize;
+    const DWORD remaining = static_cast<DWORD>(candidates.size()) -
+                            list->dwPageStart;
+    list->dwPageSize = remaining < kCandidatePageSize
+        ? remaining : kCandidatePageSize;
 
     DWORD offset = listHeaderSize;
     for (DWORD i = 0; i < candidates.size(); ++i) {
@@ -315,6 +319,7 @@ bool CanProcess(HIMC himc, UINT key, const BYTE* state)
     if (HasCandidates(himc)) {
         return key == VK_UP || key == VK_DOWN || key == VK_RETURN ||
                key == VK_SPACE || key == VK_ESCAPE ||
+               key == VK_PRIOR || key == VK_NEXT ||
                (key >= '0' && key <= '9');
     }
     if (key >= 'A' && key <= 'Z') {
@@ -375,7 +380,7 @@ BOOL WINAPI ImeInquire(MzImeInfo* info, WCHAR* className, DWORD)
         return FALSE;
     info->dwPrivateDataSize = sizeof(ImePrivate);
     info->fdwProperty = IME_PROP_UNICODE | IME_PROP_AT_CARET;
-    info->fdwConversionCaps = IME_CMODE_NATIVE | IME_CMODE_FULLSHAPE;
+    info->fdwConversionCaps = IME_CMODE_NATIVE;
     info->fdwSentenceCaps = 0;
     info->fdwUICaps = 0;
     info->fdwSCSCaps = 0;
@@ -473,13 +478,23 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
             HanjaCandidates(MakeComposer(*data).Text());
         if (key == VK_ESCAPE) {
             CloseCandidates(data, list, capacity, count);
-        } else if (key == VK_UP || key == VK_DOWN) {
+        } else if (key == VK_UP || key == VK_DOWN ||
+                   key == VK_PRIOR || key == VK_NEXT) {
             if (key == VK_UP) {
                 data->candidateIndex = data->candidateIndex == 0
                     ? data->candidateCount - 1 : data->candidateIndex - 1;
-            } else {
+            } else if (key == VK_DOWN) {
                 data->candidateIndex =
                     (data->candidateIndex + 1) % data->candidateCount;
+            } else if (key == VK_PRIOR) {
+                data->candidateIndex =
+                    data->candidateIndex > kCandidatePageSize
+                    ? data->candidateIndex - kCandidatePageSize : 0;
+            } else {
+                const DWORD next = data->candidateIndex +
+                                   kCandidatePageSize;
+                data->candidateIndex = next < data->candidateCount
+                    ? next : data->candidateCount - 1;
             }
             if (StoreCandidates(himc, candidates, data->candidateIndex))
                 AddMessage(list, capacity, count, WM_IME_NOTIFY,
@@ -488,10 +503,16 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
             DWORD selection = data->candidateIndex;
             bool commit = key == VK_RETURN || key == VK_SPACE;
             if (key >= '1' && key <= '9') {
-                selection = key - '1';
+                const DWORD pageStart =
+                    (data->candidateIndex / kCandidatePageSize) *
+                    kCandidatePageSize;
+                selection = pageStart + key - '1';
                 commit = selection < data->candidateCount;
             } else if (key == '0') {
-                selection = 9;
+                const DWORD pageStart =
+                    (data->candidateIndex / kCandidatePageSize) *
+                    kCandidatePageSize;
+                selection = pageStart + 9;
                 commit = selection < data->candidateCount;
             }
             if (commit && selection < candidates.size()) {

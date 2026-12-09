@@ -12,12 +12,28 @@ keyboard input to the application.
 
 While a supported Hangul word is being composed, press `VK_HANJA` to open its
 Hanja candidates. Use Up/Down or the displayed number keys to choose a
-candidate, then press Enter or Space to commit it; Escape closes the list and
-keeps the Hangul composition. The built-in dictionary currently contains a
-small set of common words, including 한국 (韓國), 학교 (學校), and 대한민국
-(大韓民國); unmatched words remain available as Hangul without conversion.
+candidate; Page Up/Down moves between candidate pages. Press Enter or Space to
+commit the selected candidate; Escape closes the list and keeps the Hangul
+composition. Number keys select a candidate on the current page. The built-in
+dictionary includes common terms such as 한국 (韓國), 학교 (學校), and
+대한민국 (大韓民國); unmatched words remain available as Hangul without
+conversion.
 Dictionary terms can also be converted within a longer composition, with the
 surrounding Hangul preserved in the candidate.
+
+## Implementation status
+
+| Feature | Status |
+| --- | --- |
+| Windows IMM32 IME, 32-bit and 64-bit builds | Implemented |
+| Standard Korean 2-beolsik Hangul composition, including compound vowels/finals | Implemented |
+| Inline composition, backspace, Escape cancel, Space/Enter commit | Implemented |
+| Hangul/Latin mode toggle (`VK_HANGUL`, Right Alt) | Implemented |
+| Hanja candidate list, arrow/page navigation, number selection, and built-in dictionary | Implemented; dictionary is limited |
+| Full-width alphanumeric input | Not implemented |
+| User dictionary, dictionary editor, and IME settings UI | Not implemented |
+| Alternative Korean keyboard layouts (including 3-beolsik) | Not implemented |
+| Hanja conversion beyond built-in dictionary entries | Not implemented |
 
 The project requires a C++03-compatible compiler. The Hangul composer is
 independent of Windows and can be tested on any platform:

@@ -50,6 +50,26 @@ bool IsElevated(bool& elevated, DWORD& error)
     if (!success)
         error = GetLastError();
     CloseHandle(token);
+    if (!success && error == ERROR_INVALID_PARAMETER) {
+        union {
+            DWORD alignment;
+            BYTE bytes[SECURITY_MAX_SID_SIZE];
+        } administratorsSid;
+        DWORD sidSize = sizeof(administratorsSid.bytes);
+        if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, NULL,
+                                administratorsSid.bytes, &sidSize)) {
+            error = GetLastError();
+            return false;
+        }
+        BOOL isMember = FALSE;
+        if (!CheckTokenMembership(NULL, administratorsSid.bytes, &isMember)) {
+            error = GetLastError();
+            return false;
+        }
+        elevated = isMember != FALSE;
+        error = ERROR_SUCCESS;
+        return true;
+    }
     if (!success)
         return false;
     elevated = elevation.TokenIsElevated != 0;

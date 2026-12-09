@@ -3,7 +3,9 @@
 #include "hanja.h"
 
 #include <cstring>
+#include <cwchar>
 #include <strsafe.h>
+#include <utility>
 #include <vector>
 
 #ifndef VK_HANGUL
@@ -17,6 +19,10 @@ namespace {
 const DWORD kPrivateSignature = 0x314B5A4D; // "MZK1"
 const size_t kMaxKeys = 256;
 const DWORD kCandidatePageSize = 10;
+const WCHAR kUserDictionaryKey[] =
+    L"Software\\Katayama Hirofumi MZ\\mzimeko\\Dictionary";
+const size_t kMaxUserWordLength = 64;
+const DWORD kMaxUserDictionaryEntries = 4096;
 const DWORD kCompositionFlags =
     GCS_COMPSTR | GCS_COMPATTR | GCS_COMPCLAUSE | GCS_CURSORPOS;
 
@@ -222,6 +228,72 @@ bool IsHanjaKey(UINT key)
     return key == VK_HANJA || key == VK_RCONTROL;
 }
 
+bool ReadUserDictionary(
+    std::vector<std::pair<std::wstring, std::wstring> >& entries)
+{
+    HKEY root = NULL;
+    LONG result = RegOpenKeyExW(HKEY_CURRENT_USER, kUserDictionaryKey, 0,
+                                KEY_ENUMERATE_SUB_KEYS, &root);
+    if (result == ERROR_FILE_NOT_FOUND)
+        return true;
+    if (result != ERROR_SUCCESS)
+        return false;
+
+    for (DWORD keyIndex = 0; ; ++keyIndex) {
+        WCHAR reading[kMaxUserWordLength + 1] = {0};
+        DWORD readingLength = kMaxUserWordLength + 1;
+        result = RegEnumKeyExW(root, keyIndex, reading, &readingLength,
+                               NULL, NULL, NULL, NULL);
+        if (result == ERROR_NO_MORE_ITEMS)
+            break;
+        if (result != ERROR_SUCCESS) {
+            RegCloseKey(root);
+            return false;
+        }
+
+        HKEY readingKey = NULL;
+        result = RegOpenKeyExW(root, reading, 0, KEY_QUERY_VALUE, &readingKey);
+        if (result != ERROR_SUCCESS) {
+            RegCloseKey(root);
+            return false;
+        }
+        for (DWORD valueIndex = 0; ; ++valueIndex) {
+            WCHAR registered[kMaxUserWordLength + 1] = {0};
+            DWORD registeredLength = kMaxUserWordLength + 1;
+            result = RegEnumValueW(readingKey, valueIndex, registered,
+                                  &registeredLength, NULL, NULL, NULL, NULL);
+            if (result == ERROR_NO_MORE_ITEMS)
+                break;
+            if (result != ERROR_SUCCESS) {
+                RegCloseKey(readingKey);
+                RegCloseKey(root);
+                return false;
+            }
+            if (entries.size() == kMaxUserDictionaryEntries) {
+                RegCloseKey(readingKey);
+                RegCloseKey(root);
+                return false;
+            }
+            entries.push_back(std::make_pair(
+                std::wstring(reading, readingLength),
+                std::wstring(registered, registeredLength)));
+        }
+        RegCloseKey(readingKey);
+    }
+    RegCloseKey(root);
+    return true;
+}
+
+bool GetHanjaCandidates(const std::wstring& source,
+                        std::vector<std::wstring>& candidates)
+{
+    std::vector<std::pair<std::wstring, std::wstring> > dictionary;
+    if (!ReadUserDictionary(dictionary))
+        return false;
+    candidates = HanjaCandidates(source, dictionary);
+    return true;
+}
+
 bool StoreCandidates(HIMC himc, const std::vector<std::wstring>& candidates,
                      DWORD selection)
 {
@@ -393,8 +465,9 @@ DWORD WINAPI ImeConversionList(HIMC, LPCWSTR source, LPVOID destination,
 {
     if (!source || flags != GCL_CONVERSION)
         return 0;
-    const std::vector<std::wstring> candidates =
-        HanjaCandidates(source);
+    std::vector<std::wstring> candidates;
+    if (!GetHanjaCandidates(source, candidates))
+        return 0;
     if (candidates.size() < 2)
         return 0;
 
@@ -474,8 +547,12 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
     }
 
     if (data->candidateCount > 1 && !IsHangulToggleKey(key)) {
-        std::vector<std::wstring> candidates =
-            HanjaCandidates(MakeComposer(*data).Text());
+        std::vector<std::wstring> candidates;
+        if (!GetHanjaCandidates(MakeComposer(*data).Text(), candidates)) {
+            UnlockPrivate(himc);
+            list->uMsgCount = 0;
+            return 0;
+        }
         if (key == VK_ESCAPE) {
             CloseCandidates(data, list, capacity, count);
         } else if (key == VK_UP || key == VK_DOWN ||
@@ -558,8 +635,12 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
 
     HangulComposer composer = MakeComposer(*data);
     if (IsHanjaKey(key) && data->keyCount) {
-        const std::vector<std::wstring> candidates =
-            HanjaCandidates(composer.Text());
+        std::vector<std::wstring> candidates;
+        if (!GetHanjaCandidates(composer.Text(), candidates)) {
+            UnlockPrivate(himc);
+            list->uMsgCount = 0;
+            return 0;
+        }
         if (candidates.size() > 1 &&
             StoreCandidates(himc, candidates, 0)) {
             data->candidateIndex = 0;
@@ -702,14 +783,53 @@ BOOL WINAPI ImeConfigure(HKL, HWND, DWORD, LPVOID)
     return FALSE;
 }
 
-BOOL WINAPI ImeRegisterWord(HKL, LPCWSTR, DWORD, LPCWSTR)
+BOOL WINAPI ImeRegisterWord(HKL, LPCWSTR reading, DWORD style,
+                            LPCWSTR registered)
 {
-    return FALSE;
+    if (!reading || !registered || style != 0 ||
+        !reading[0] || !registered[0] ||
+        std::wcslen(reading) > kMaxUserWordLength ||
+        std::wcslen(registered) > kMaxUserWordLength)
+        return FALSE;
+
+    HKEY root = NULL;
+    LONG result = RegCreateKeyExW(HKEY_CURRENT_USER, kUserDictionaryKey, 0,
+                                  NULL, REG_OPTION_NON_VOLATILE,
+                                  KEY_CREATE_SUB_KEY, NULL, &root, NULL);
+    if (result != ERROR_SUCCESS)
+        return FALSE;
+    HKEY readingKey = NULL;
+    result = RegCreateKeyExW(root, reading, 0, NULL, REG_OPTION_NON_VOLATILE,
+                             KEY_SET_VALUE, NULL, &readingKey, NULL);
+    RegCloseKey(root);
+    if (result != ERROR_SUCCESS)
+        return FALSE;
+    result = RegSetValueExW(readingKey, registered, 0, REG_SZ,
+                            reinterpret_cast<const BYTE*>(L""),
+                            sizeof(WCHAR));
+    RegCloseKey(readingKey);
+    return result == ERROR_SUCCESS;
 }
 
-BOOL WINAPI ImeUnregisterWord(HKL, LPCWSTR, DWORD, LPCWSTR)
+BOOL WINAPI ImeUnregisterWord(HKL, LPCWSTR reading, DWORD style,
+                              LPCWSTR registered)
 {
-    return FALSE;
+    if (!reading || !registered || style != 0 ||
+        !reading[0] || !registered[0])
+        return FALSE;
+    HKEY root = NULL;
+    LONG result = RegOpenKeyExW(HKEY_CURRENT_USER, kUserDictionaryKey, 0,
+                                KEY_ENUMERATE_SUB_KEYS, &root);
+    if (result != ERROR_SUCCESS)
+        return FALSE;
+    HKEY readingKey = NULL;
+    result = RegOpenKeyExW(root, reading, 0, KEY_SET_VALUE, &readingKey);
+    RegCloseKey(root);
+    if (result != ERROR_SUCCESS)
+        return FALSE;
+    result = RegDeleteValueW(readingKey, registered);
+    RegCloseKey(readingKey);
+    return result == ERROR_SUCCESS;
 }
 
 UINT WINAPI ImeGetRegisterWordStyle(HKL, UINT, LPVOID)
@@ -717,10 +837,28 @@ UINT WINAPI ImeGetRegisterWordStyle(HKL, UINT, LPVOID)
     return 0;
 }
 
-UINT WINAPI ImeEnumRegisterWord(HKL, LPVOID, LPCWSTR,
-                                DWORD, LPCWSTR, LPVOID)
+UINT WINAPI ImeEnumRegisterWord(HKL, REGISTERWORDENUMPROCW callback,
+                                LPCWSTR readingFilter, DWORD style,
+                                LPCWSTR registeredFilter, LPVOID data)
 {
-    return 0;
+    if (!callback || style != 0)
+        return 0;
+    std::vector<std::pair<std::wstring, std::wstring> > entries;
+    if (!ReadUserDictionary(entries))
+        return 0;
+    UINT count = 0;
+    for (std::vector<std::pair<std::wstring, std::wstring> >::const_iterator it =
+             entries.begin();
+         it != entries.end(); ++it) {
+        if (readingFilter && it->first != readingFilter)
+            continue;
+        if (registeredFilter && it->second != registeredFilter)
+            continue;
+        ++count;
+        if (!callback(it->first.c_str(), 0, it->second.c_str(), data))
+            break;
+    }
+    return count;
 }
 
 }

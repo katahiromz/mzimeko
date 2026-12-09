@@ -28,9 +28,20 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-On Windows, the same CMake project builds `mzimeko.ime` and `ime_setup.exe`.
-Run `ime_setup.exe` to install the IME; it requests administrator permission,
-copies the IME to the Windows system directory, and registers it with Windows
-for Korean.
+On Windows, build for both architectures to create 32-bit and 64-bit IMEs:
+
+```powershell
+cmake -S . -B build32 -A Win32
+cmake --build build32 --config Release
+cmake -S . -B build64 -A x64
+cmake --build build64 --config Release
+```
+
+For a combined installation, place the 32-bit `mzimeko.ime` in `x86`,
+the 64-bit `mzimeko.ime` in `x64`, and `ime_setup32.exe` plus
+`ime_setup64.exe` together in the same directory. Run `ime_setup64.exe` on
+64-bit Windows. It installs the native 64-bit IME in System32 and the 32-bit
+IME in SysWOW64, then registers each with the matching Windows architecture.
+On 32-bit Windows, run `ime_setup32.exe` with the 32-bit IME in `x86`.
 After installation, add MZ-IMEKO from Korean keyboard options in Windows
 language settings.

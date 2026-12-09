@@ -5,8 +5,7 @@
 inline bool IsJapaneseHalfFullKey(UINT key, UINT scanCode, int keyboardType,
                                   const BYTE* state)
 {
-    return keyboardType == 7 && key == VK_OEM_3 &&
-           (scanCode & 0x1ff) == 0x29 &&
+    return key == VK_OEM_3 &&
            (!state || (!(state[VK_SHIFT] & 0x80) &&
                        !(state[VK_CONTROL] & 0x80) &&
                        !(state[VK_MENU] & 0x80)));

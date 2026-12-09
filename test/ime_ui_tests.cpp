@@ -13,22 +13,25 @@ int wmain(int argc, wchar_t** argv)
         return 1;
 
     BYTE state[256] = {0};
-    if (!IsJapaneseHalfFullKey(VK_OEM_3, 0x29, 7, state) ||
-        IsJapaneseHalfFullKey(VK_OEM_3, 0x29, 4, state) ||
-        IsJapaneseHalfFullKey(VK_OEM_3, 0x129, 7, state) ||
-        IsJapaneseHalfFullKey(VK_HANJA, 0x29, 7, state) ||
-        IsJapaneseHalfFullKey(VK_OEM_3, 0x28, 7, state))
+    const LANGID english = MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US);
+    const LANGID japanese = MAKELANGID(LANG_JAPANESE, SUBLANG_DEFAULT);
+    if (!IsJapaneseHalfFullKey(VK_OEM_3, 0x29, 7, english, state) ||
+        !IsJapaneseHalfFullKey(VK_OEM_3, 0x29, 4, japanese, state) ||
+        IsJapaneseHalfFullKey(VK_OEM_3, 0x29, 4, english, state) ||
+        IsJapaneseHalfFullKey(VK_OEM_3, 0x129, 7, japanese, state) ||
+        IsJapaneseHalfFullKey(VK_HANJA, 0x29, 7, japanese, state) ||
+        IsJapaneseHalfFullKey(VK_OEM_3, 0x28, 7, japanese, state))
         return 2;
     state[VK_SHIFT] = 0x80;
-    if (IsJapaneseHalfFullKey(VK_OEM_3, 0x29, 7, state))
+    if (IsJapaneseHalfFullKey(VK_OEM_3, 0x29, 4, japanese, state))
         return 3;
     state[VK_SHIFT] = 0;
     state[VK_CONTROL] = 0x80;
-    if (IsJapaneseHalfFullKey(VK_OEM_3, 0x29, 7, state))
+    if (IsJapaneseHalfFullKey(VK_OEM_3, 0x29, 4, japanese, state))
         return 4;
     state[VK_CONTROL] = 0;
     state[VK_MENU] = 0x80;
-    if (IsJapaneseHalfFullKey(VK_OEM_3, 0x29, 7, state))
+    if (IsJapaneseHalfFullKey(VK_OEM_3, 0x29, 4, japanese, state))
         return 5;
 
     HMODULE module = LoadLibraryW(argv[1]);

@@ -838,7 +838,8 @@ EXTERN_C BOOL WINAPI ImeProcessKey(IN HIMC himc, IN UINT key, IN LPARAM keyData,
     if (!himc || (keyData & 0x80000000))
         return FALSE;
     if (IsJapaneseHalfFullKey(key, (keyData >> 16) & 0x1ff,
-                              GetKeyboardType(0), keyState))
+                              GetKeyboardType(0), GetSystemDefaultLangID(),
+                              keyState))
         return TRUE;
     return CanProcess(himc, key, keyState) ? TRUE : FALSE;
 }
@@ -854,7 +855,7 @@ ImeToAsciiEx(UINT key, UINT scanCode, CONST LPBYTE keyState, LPTRANSMSGLIST list
         return 0;
     }
     const bool halfFull = IsJapaneseHalfFullKey(
-        key, scanCode, GetKeyboardType(0), keyState);
+        key, scanCode, GetKeyboardType(0), GetSystemDefaultLangID(), keyState);
     const UINT capacity = list2->uMsgCount;
     UINT count = 0;
     ImePrivate* data = LockPrivate(himc);

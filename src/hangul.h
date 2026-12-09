@@ -7,6 +7,7 @@ class HangulComposer {
 public:
     bool Feed(wchar_t key);
     bool Backspace();
+    static bool ReduceKeyOnBackspace(wchar_t& key);
     void Clear();
     std::wstring Text() const;
     bool Empty() const;

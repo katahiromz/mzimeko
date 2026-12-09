@@ -519,11 +519,17 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
         UnlockPrivate(himc);
         MzInputContext* context = ImmLockIMC(himc);
         if (context) {
-            const BOOL open = !context->fOpen;
+            const BOOL open = context->fOpen;
+            DWORD conversion = context->fdwConversion;
+            const DWORD sentence = context->fdwSentence;
             if (open)
-                context->fdwConversion |= IME_CMODE_NATIVE;
+                conversion ^= IME_CMODE_NATIVE;
+            else
+                conversion |= IME_CMODE_NATIVE;
             ImmUnlockIMC(himc);
-            ImmSetOpenStatus(himc, open);
+            ImmSetConversionStatus(himc, conversion, sentence);
+            if (!open)
+                ImmSetOpenStatus(himc, TRUE);
         }
         list->uMsgCount = count;
         return count;
@@ -563,7 +569,9 @@ UINT WINAPI ImeToAsciiEx(UINT key, UINT scanCode, const BYTE* keyState,
                            kCompositionFlags);
         }
     } else if (key == VK_BACK && data->keyCount) {
-        --data->keyCount;
+        if (!HangulComposer::ReduceKeyOnBackspace(
+                data->keys[data->keyCount - 1]))
+            --data->keyCount;
         composer = MakeComposer(*data);
         StoreComposition(himc, composer.Text(), false);
         if (data->keyCount) {

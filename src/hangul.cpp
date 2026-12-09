@@ -260,8 +260,22 @@ bool HangulComposer::Backspace()
 {
     if (keys_.empty())
         return false;
-    keys_.pop_back();
+    if (!ReduceKeyOnBackspace(keys_.back()))
+        keys_.pop_back();
     Rebuild();
+    return true;
+}
+
+bool HangulComposer::ReduceKeyOnBackspace(wchar_t& key)
+{
+    switch (key) {
+    case L'R': key = L'r'; break;
+    case L'E': key = L'e'; break;
+    case L'Q': key = L'q'; break;
+    case L'T': key = L't'; break;
+    case L'W': key = L'w'; break;
+    default: return false;
+    }
     return true;
 }
 

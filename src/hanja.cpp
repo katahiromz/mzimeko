@@ -1,10 +1,14 @@
 #include "hanja.h"
 
+#include <algorithm>
+
 namespace {
 struct DictionaryEntry {
     const wchar_t* hangul;
     const wchar_t* hanja;
 };
+
+const std::vector<std::wstring>::size_type kMaxCandidates = 32;
 
 const DictionaryEntry kDictionary[] = {
     { L"한국", L"韓國" },
@@ -32,6 +36,15 @@ const DictionaryEntry kDictionary[] = {
     { L"회사", L"會社" },
     { L"서울", L"首爾" }
 };
+
+void AddCandidate(std::vector<std::wstring>& candidates,
+                  const std::wstring& candidate)
+{
+    if (candidates.size() < kMaxCandidates &&
+        std::find(candidates.begin(), candidates.end(), candidate) ==
+            candidates.end())
+        candidates.push_back(candidate);
+}
 }
 
 std::vector<std::wstring> HanjaCandidates(const std::wstring& hangul)
@@ -43,8 +56,15 @@ std::vector<std::wstring> HanjaCandidates(const std::wstring& hangul)
     candidates.push_back(hangul);
     for (unsigned int i = 0;
          i < sizeof(kDictionary) / sizeof(kDictionary[0]); ++i) {
-        if (hangul == kDictionary[i].hangul)
-            candidates.push_back(kDictionary[i].hanja);
+        const std::wstring source = kDictionary[i].hangul;
+        std::wstring::size_type position = hangul.find(source);
+        while (position != std::wstring::npos &&
+               candidates.size() < kMaxCandidates) {
+            std::wstring candidate = hangul;
+            candidate.replace(position, source.size(), kDictionary[i].hanja);
+            AddCandidate(candidates, candidate);
+            position = hangul.find(source, position + 1);
+        }
     }
     return candidates;
 }

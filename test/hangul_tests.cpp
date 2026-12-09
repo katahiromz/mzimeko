@@ -51,6 +51,45 @@ int main()
     composer.Clear();
     FeedKeys(composer, L"Rk");
     assert(composer.Text() == L"까");
+    assert(composer.Backspace());
+    assert(composer.Text() == L"ㄲ");
+    assert(composer.Backspace());
+    assert(composer.Text() == L"ㄱ");
+    assert(composer.Backspace());
+    assert(composer.Text().empty());
+
+    const wchar_t* doubledKeys[] = { L"R", L"E", L"Q", L"T", L"W" };
+    const wchar_t* doubledText[] = { L"ㄲ", L"ㄸ", L"ㅃ", L"ㅆ", L"ㅉ" };
+    const wchar_t* singleText[] = { L"ㄱ", L"ㄷ", L"ㅂ", L"ㅅ", L"ㅈ" };
+    for (unsigned int i = 0; i < sizeof(doubledKeys) / sizeof(doubledKeys[0]); ++i) {
+        composer.Clear();
+        FeedKeys(composer, doubledKeys[i]);
+        assert(composer.Text() == doubledText[i]);
+        assert(composer.Backspace());
+        assert(composer.Text() == singleText[i]);
+    }
+
+    composer.Clear();
+    FeedKeys(composer, L"rkT");
+    assert(composer.Text() == L"갔");
+    assert(composer.Backspace());
+    assert(composer.Text() == L"갓");
+    assert(composer.Backspace());
+    assert(composer.Text() == L"가");
+
+    composer.Clear();
+    FeedKeys(composer, L"rhk");
+    assert(composer.Text() == L"과");
+    assert(composer.Backspace());
+    assert(composer.Text() == L"고");
+    assert(composer.Backspace());
+    assert(composer.Text() == L"ㄱ");
+
+    composer.Clear();
+    FeedKeys(composer, L"rkrtk");
+    assert(composer.Text() == L"각사");
+    assert(composer.Backspace());
+    assert(composer.Text() == L"갃");
 
     std::vector<std::wstring> candidates = HanjaCandidates(L"한국");
     assert(candidates.size() == 2);
@@ -60,6 +99,15 @@ int main()
     candidates = HanjaCandidates(L"대한민국");
     assert(candidates.size() == 2);
     assert(candidates[1] == L"大韓民國");
+
+    candidates = HanjaCandidates(L"선생님");
+    assert(candidates.size() == 2);
+    assert(candidates[1] == L"先生님");
+
+    candidates = HanjaCandidates(L"대학교");
+    assert(candidates.size() == 3);
+    assert(candidates[1] == L"대學校");
+    assert(candidates[2] == L"大學교");
 
     composer.Clear();
     FeedKeys(composer, L"gksrnr");

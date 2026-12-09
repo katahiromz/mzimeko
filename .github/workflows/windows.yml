@@ -1,0 +1,30 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        platform: [Win32, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -A ${{ matrix.platform }}
+      - name: Build and test
+        run: |
+          cmake --build build --config Release
+          ctest --test-dir build -C Release --output-on-failure
+      - name: Upload Windows binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: mzimeko-${{ matrix.platform }}
+          path: |
+            build/src/Release/*.ime
+            build/src/Release/*.exe
+          if-no-files-found: error

@@ -115,6 +115,15 @@ int main()
     assert(candidates.size() == 2);
     assert(candidates[1] == L"先生님");
 
+    std::vector<std::pair<std::wstring, std::wstring> > userDictionary;
+    userDictionary.push_back(std::make_pair(L"새말", L"新말"));
+    candidates = HanjaCandidates(L"새말", userDictionary);
+    assert(candidates.size() == 2);
+    assert(candidates[1] == L"新말");
+    candidates = HanjaCandidates(L"새말사전", userDictionary);
+    assert(candidates.size() == 3);
+    assert(candidates[1] == L"新말사전");
+
     composer.Clear();
     FeedKeys(composer, L"gksrnr");
     assert(composer.Text() == L"한국");

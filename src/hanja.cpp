@@ -95,15 +95,41 @@ void AddCandidate(std::vector<std::wstring>& candidates,
 
 std::vector<std::wstring> HanjaCandidates(const std::wstring& hangul)
 {
+    const std::vector<std::pair<std::wstring, std::wstring> > userDictionary;
+    return HanjaCandidates(hangul, userDictionary);
+}
+
+std::vector<std::wstring> HanjaCandidates(
+    const std::wstring& hangul,
+    const std::vector<std::pair<std::wstring, std::wstring> >& userDictionary)
+{
     std::vector<std::wstring> candidates;
     if (hangul.empty())
         return candidates;
 
     candidates.push_back(hangul);
+    for (std::vector<std::pair<std::wstring, std::wstring> >::const_iterator it =
+             userDictionary.begin();
+         it != userDictionary.end(); ++it) {
+        if (hangul == it->first)
+            AddCandidate(candidates, it->second);
+    }
     for (unsigned int i = 0;
          i < sizeof(kDictionary) / sizeof(kDictionary[0]); ++i) {
         if (hangul == kDictionary[i].hangul)
             AddCandidate(candidates, kDictionary[i].hanja);
+    }
+    for (std::vector<std::pair<std::wstring, std::wstring> >::const_iterator it =
+             userDictionary.begin();
+         it != userDictionary.end(); ++it) {
+        std::wstring::size_type position = hangul.find(it->first);
+        while (position != std::wstring::npos &&
+               candidates.size() < kMaxCandidates) {
+            std::wstring candidate = hangul;
+            candidate.replace(position, it->first.size(), it->second);
+            AddCandidate(candidates, candidate);
+            position = hangul.find(it->first, position + 1);
+        }
     }
     for (unsigned int i = 0;
          i < sizeof(kDictionary) / sizeof(kDictionary[0]); ++i) {

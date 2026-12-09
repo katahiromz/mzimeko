@@ -100,14 +100,20 @@ int main()
     assert(candidates.size() == 2);
     assert(candidates[1] == L"大韓民國");
 
+    candidates = HanjaCandidates(L"한국인");
+    assert(candidates.size() == 3);
+    assert(candidates[1] == L"韓國人");
+    assert(candidates[2] == L"韓國인");
+
+    candidates = HanjaCandidates(L"대학교");
+    assert(candidates.size() == 4);
+    assert(candidates[1] == L"大學校");
+    assert(candidates[2] == L"대學校");
+    assert(candidates[3] == L"大學교");
+
     candidates = HanjaCandidates(L"선생님");
     assert(candidates.size() == 2);
     assert(candidates[1] == L"先生님");
-
-    candidates = HanjaCandidates(L"대학교");
-    assert(candidates.size() == 3);
-    assert(candidates[1] == L"대學校");
-    assert(candidates[2] == L"大學교");
 
     composer.Clear();
     FeedKeys(composer, L"gksrnr");
@@ -117,8 +123,9 @@ int main()
     assert(candidates[1] == L"韓國");
 
     candidates = HanjaCandidates(L"없는단어");
-    assert(candidates.size() == 1);
+    assert(candidates.size() == 2);
     assert(candidates[0] == L"없는단어");
+    assert(candidates[1] == L"없는單語");
     assert(HanjaCandidates(L"").empty());
 
     return 0;

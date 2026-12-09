@@ -5,6 +5,15 @@ set(CMAKE_CXX_STANDARD 98)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# set output directory (build32/ and build64/)
+if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+    set(CMAKE_BINARY_DIR ${CMAKE_SOURCE_DIR}/build64)
+else()
+    set(CMAKE_BINARY_DIR ${CMAKE_SOURCE_DIR}/build32)
+endif()
+set(EXECUTABLE_OUTPUT_PATH ${CMAKE_BINARY_DIR})
+set(LIBRARY_OUTPUT_PATH ${CMAKE_BINARY_DIR})
+
 # Unicode support
 add_definitions(-DUNICODE -D_UNICODE)
 

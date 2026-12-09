@@ -31,7 +31,7 @@ void ShowError(const WCHAR* action, DWORD error)
     message.append(errorCode);
     message.append(L").\n");
     message.append(detail);
-    MessageBoxW(NULL, message.c_str(), L"MZ-IMEKO Setup",
+    MessageBoxW(NULL, message.c_str(), L"MZ-IME Korean Input Setup",
                 MB_OK | MB_ICONERROR);
 }
 
@@ -183,8 +183,8 @@ bool RegisterIme(bool wow64)
     std::wstring imePath;
     if (!GetImePath(wow64, imePath))
         return false;
-    if (!ImmInstallIMEW(imePath.c_str(), L"MZ-IMEKO Korean")) {
-        ShowError(L"Registering MZ-IMEKO with Windows", GetLastError());
+    if (!ImmInstallIMEW(imePath.c_str(), L"MZ-IME Korean Input")) {
+        ShowError(L"Registering MZ-IME Korean Input with Windows", GetLastError());
         return false;
     }
     return true;
@@ -246,9 +246,9 @@ bool InstallIme(bool wow64Registration)
 
     if (!wow64Registration) {
         MessageBoxW(NULL,
-                    L"MZ-IMEKO is installed. Add it from Windows language "
+                    L"MZ-IME Korean Input is installed. Add it from Windows language "
                     L"settings under Korean keyboards.",
-                    L"MZ-IMEKO Setup", MB_OK | MB_ICONINFORMATION);
+                    L"MZ-IME Korean Input Setup", MB_OK | MB_ICONINFORMATION);
     }
     return true;
 }
